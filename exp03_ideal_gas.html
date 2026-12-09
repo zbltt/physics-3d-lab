@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXP-03 · 理想气体状态方程 | 大学物理 3D 精密交互演示</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg-obsidian: #07090D;
+      --panel-bg: rgba(12, 16, 23, 0.80);
+      --panel-border: rgba(255, 255, 255, 0.11);
+      --rule-soft: rgba(255, 255, 255, 0.08);
+      --ink-1: #F3F5F8;
+      --ink-2: #9AA5B4;
+      --ink-3: #5E6877;
+      --cyan: #38BDF8;
+      --gold: #E2C275;
+      --amber: #F59E0B;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-obsidian);
+      color: var(--ink-1);
+      font-family: 'PingFang SC', 'Microsoft YaHei UI', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .mono {
+      font-family: 'Cascadia Code', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #webgl-mount { position: fixed; inset: 0; z-index: 1; }
+
+    /* Top-Left Header */
+    .hud-header {
+      position: fixed; top: 18px; left: 24px; z-index: 20;
+      pointer-events: none; display: flex; flex-direction: column; gap: 4px;
+    }
+    .hud-eyebrow {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; letter-spacing: 0.16em; color: var(--ink-2);
+    }
+    .hud-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--amber);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+    }
+    .hud-title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+    .hud-sub { font-size: 12px; color: var(--ink-3); }
+
+    /* Top-Right Action Bar */
+    .hud-actions {
+      position: fixed; top: 18px; right: 24px; z-index: 30;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .action-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      color: var(--ink-1); font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .action-btn:hover { border-color: rgba(245, 158, 11, 0.55); background: rgba(18, 25, 36, 0.92); }
+    .action-btn.active { border-color: var(--amber); background: rgba(245, 158, 11, 0.16); }
+    .action-btn.recording { border-color: #EF4444; background: rgba(239, 68, 68, 0.18); color: #FECACA; }
+    .rec-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+    .action-btn.recording .rec-dot { background: #EF4444; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+    /* Left Dynamic Molecular Speed Colorbar */
+    .colorbar-panel {
+      position: fixed; left: 24px; top: 108px; z-index: 20;
+      pointer-events: none; padding: 12px 11px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      display: flex; flex-direction: column; gap: 7px; width: 96px;
+    }
+    .cbar-title { font-size: 10px; letter-spacing: 0.12em; color: var(--ink-2); }
+    .cbar-body { position: relative; display: flex; gap: 9px; height: 196px; }
+    .cbar-bar {
+      position: relative; width: 10px; height: 100%; border-radius: 2px;
+      background: linear-gradient(to top, #0D213D 0%, #155E75 28%, #38BDF8 55%, #E2C275 80%, #F59E0B 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16); flex-shrink: 0;
+    }
+    .cbar-cursor {
+      position: absolute; left: -5px; width: 20px; height: 2px;
+      background: #FFFFFF; box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+      top: 55%; transition: top 0.08s linear;
+    }
+    .cbar-ticks {
+      display: flex; flex-direction: column; justify-content: space-between;
+      height: 100%; font-size: 10px; color: var(--ink-2);
+    }
+    .cbar-vrms { font-size: 9.5px; color: var(--gold); }
+
+    /* Bottom Dual Scientific Charts Dock (P-V Phase Diagram + Maxwell Speed Histogram) */
+    .bottom-dock {
+      position: fixed; left: 24px; bottom: 18px; right: 326px; z-index: 20;
+      display: flex; align-items: stretch; gap: 14px;
+      pointer-events: none;
+    }
+    .sci-card {
+      flex: 1; max-width: 390px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 4px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .sci-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10px; letter-spacing: 0.11em; color: var(--ink-2);
+    }
+    canvas.sci-canvas { display: block; width: 100%; height: 132px; border-radius: 2px; }
+
+    /* Right Collapsible Frosted Glass Control Panel */
+    .ctrl-panel {
+      position: fixed; top: 64px; right: 24px; z-index: 25;
+      width: 286px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+    }
+    .ctrl-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-bottom: 1px solid var(--rule-soft); cursor: pointer;
+    }
+    .ctrl-head-title { font-size: 11px; letter-spacing: 0.14em; color: var(--ink-2); font-weight: 600; }
+    .ctrl-panel.collapsed .ctrl-body { display: none; }
+    .ctrl-panel.collapsed .ctrl-toggle-icon { transform: rotate(180deg); }
+    .ctrl-body {
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 12px;
+      max-height: calc(100vh - 120px); overflow-y: auto;
+    }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--rule-soft);
+    }
+    .kpi-box {
+      padding: 8px 10px; border-radius: 3px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--rule-soft);
+    }
+    .kpi-label { font-size: 9.5px; letter-spacing: 0.1em; color: var(--ink-3); }
+    .kpi-val { font-size: 15px; font-weight: 600; margin-top: 3px; }
+
+    .ctrl-label { font-size: 10px; letter-spacing: 0.1em; color: var(--ink-3); margin-bottom: 6px; display: block; }
+    .proc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .proc-btn {
+      padding: 7px 6px; border-radius: 3px;
+      border: 1px solid var(--panel-border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--ink-2); font-size: 11.5px; cursor: pointer; transition: all 0.18s;
+    }
+    .proc-btn:hover { border-color: rgba(245, 158, 11, 0.5); color: var(--ink-1); }
+    .proc-btn.active {
+      border-color: var(--amber);
+      background: rgba(245, 158, 11, 0.16);
+      color: #FFFFFF; font-weight: 600;
+    }
+
+    .slider-row { display: flex; flex-direction: column; gap: 5px; }
+    .slider-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); }
+    .slider-val { font-weight: 600; font-size: 12px; color: var(--amber); }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 3px; border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15); outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 13px; height: 13px; border-radius: 2px;
+      background: #F3F5F8; border: 1.5px solid var(--amber); cursor: pointer;
+    }
+    input[type="range"]:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .mini-footer-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 9px; border-top: 1px solid var(--rule-soft);
+      font-size: 11px; color: var(--ink-3);
+    }
+    .clear-btn {
+      padding: 4px 9px; border-radius: 3px;
+      border: 1px solid var(--panel-border);
+      background: transparent; color: var(--ink-2); font-size: 11px;
+      cursor: pointer; transition: border-color 0.15s, color 0.15s;
+    }
+    .clear-btn:hover { border-color: var(--amber); color: var(--amber); }
+
+    .subtitle-bar {
+      position: fixed; top: 20px; left: 53%; transform: translateX(-50%);
+      z-index: 25; pointer-events: none;
+      padding: 7px 18px; border-radius: 3px;
+      background: rgba(7, 9, 13, 0.88);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: var(--ink-1); font-size: 12px; letter-spacing: 0.03em;
+      opacity: 0; transition: opacity 0.25s; white-space: nowrap;
+    }
+    .subtitle-bar.visible { opacity: 1; }
+
+    #offline-banner {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: #07090D; color: #F3F5F8;
+      align-items: center; justify-content: center; text-align: center; padding: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div id="webgl-mount"></div>
+
+  <header class="hud-header">
+    <div class="hud-eyebrow mono">
+      <span class="hud-dot"></span>
+      <span>EXP—03 / THERMODYNAMICS · IDEAL GAS LAW PV = nRT</span>
+    </div>
+    <div class="hud-title">理想气体状态方程</div>
+    <div class="hud-sub">3D 分子动力学弹性碰撞 · 直接拖拽活塞调控容积 · P–V 相图与麦克斯韦速率分布实时联动</div>
+  </header>
+
+  <div class="hud-actions">
+    <button id="btn-demo" class="action-btn" type="button">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M4.5 3.2L12.5 8L4.5 12.8V3.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+      <span id="btn-demo-text">自动演示</span>
+    </button>
+    <button id="btn-record" class="action-btn" type="button">
+      <span class="rec-dot"></span>
+      <span id="btn-record-text">录制演示视频</span>
+    </button>
+  </div>
+
+  <!-- Left Dynamic Speed Colorbar -->
+  <aside class="colorbar-panel" aria-label="Molecular Speed Colorbar">
+    <div class="cbar-title mono">SPEED |v|</div>
+    <div class="cbar-body">
+      <div class="cbar-bar">
+        <div id="cbar-cursor" class="cbar-cursor" style="top: 56%;"></div>
+      </div>
+      <div class="cbar-ticks mono">
+        <div style="color:var(--amber);font-weight:600;">1100</div>
+        <div>825</div>
+        <div>550</div>
+        <div>275</div>
+        <div style="color:var(--cyan);font-weight:600;">0</div>
+      </div>
+    </div>
+    <div id="cbar-vrms" class="cbar-vrms mono">v_rms 517 m/s</div>
+  </aside>
+
+  <!-- Bottom Dual Scientific Charts -->
+  <div class="bottom-dock">
+    <div class="sci-card">
+      <div class="sci-head mono">
+        <span>P–V PHASE DIAGRAM</span>
+        <span id="pv-badge" style="color:var(--gold);">PV = nRT</span>
+      </div>
+      <canvas id="pv-canvas" class="sci-canvas" width="366" height="132"></canvas>
+    </div>
+
+    <div class="sci-card">
+      <div class="sci-head mono">
+        <span>MAXWELL-BOLTZMANN DISTRIBUTION</span>
+        <span id="mb-badge" style="color:var(--cyan);">T = 300 K</span>
+      </div>
+      <canvas id="mb-canvas" class="sci-canvas" width="366" height="132"></canvas>
+    </div>
+  </div>
+
+  <!-- Right Control Panel -->
+  <aside id="ctrl-panel" class="ctrl-panel">
+    <div id="ctrl-head" class="ctrl-head">
+      <span class="ctrl-head-title mono">THERMODYNAMIC CONTROL</span>
+      <svg class="ctrl-toggle-icon" width="14" height="14" viewBox="0 0 16 16" fill="none">
+        <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+      </svg>
+    </div>
+    <div class="ctrl-body">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-label mono">PRESSURE P</div>
+          <div id="kpi-p" class="kpi-val mono" style="color:var(--amber);">831.4 kPa</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label mono">RMS SPEED v_rms</div>
+          <div id="kpi-vrms" class="kpi-val mono" style="color:var(--cyan);">517 m/s</div>
+        </div>
+      </div>
+
+      <div>
+        <span class="ctrl-label mono">热力学过程锁定 PROCESS LOCK</span>
+        <div class="proc-grid">
+          <button class="proc-btn active" data-proc="free" type="button">自由调节</button>
+          <button class="proc-btn" data-proc="isothermal" type="button">等温过程 (T)</button>
+          <button class="proc-btn" data-proc="isobaric" type="button">等压过程 (P)</button>
+          <button class="proc-btn" data-proc="isochoric" type="button">等容过程 (V)</button>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>气缸容积 V（可 3D 拖拽活塞）</span>
+          <span id="disp-v" class="slider-val mono" style="color:var(--cyan);">3.00 L</span>
+        </div>
+        <input id="slider-v" type="range" min="1.0" max="5.0" step="0.05" value="3.0" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>热力学温度 T</span>
+          <span id="disp-t" class="slider-val mono" style="color:var(--amber);">300 K</span>
+        </div>
+        <input id="slider-t" type="range" min="200" max="600" step="5" value="300" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>物质的量 n</span>
+          <span id="disp-n" class="slider-val mono" style="color:var(--gold);">1.00 mol</span>
+        </div>
+        <input id="slider-n" type="range" min="0.50" max="2.00" step="0.05" value="1.00" />
+      </div>
+
+      <div class="mini-footer-row">
+        <span>按住 3D 活塞可上下推拉</span>
+        <button id="btn-clear-trace" class="clear-btn" type="button">清除轨迹</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="subtitle-bar" class="subtitle-bar"></div>
+
+  <div id="offline-banner">
+    <div>
+      <h2 style="margin-bottom:8px;">需要网络连接以加载 Three.js 渲染引擎</h2>
+      <p style="color:#9AA5B4;font-size:13px;">请确认网络畅通后刷新页面。</p>
+    </div>
+  </div>
+
+  <script>
+    if (typeof THREE === 'undefined') {
+      document.getElementById('offline-banner').style.display = 'flex';
+      throw new Error('Three.js failed to load');
+    }
+
+    // ==================== PHYSICS CONSTANTS & STATE ====================
+    const R_GAS = 8.31446; // J / (mol * K) -> P(kPa) = n * R * T / V(L)
+    const MOLAR_MASS = 0.028; // kg/mol (N2-like ideal gas)
+    const MAX_MOLECULES = 240;
+    const SPEED_SCALE_MAX = 1100; // m/s color scale ceiling
+
+    const state = {
+      V: 3.0,          // 1.0 .. 5.0 L
+      T: 300,          // 200 .. 600 K
+      n: 1.0,          // 0.5 .. 2.0 mol
+      P: 0,            // kPa
+      vRms: 517,       // m/s
+      process: 'free', // 'free' | 'isothermal' | 'isobaric' | 'isochoric'
+      lockedP: 831.45,
+      history: [],     // { V, P } trajectory
+      demoRunning: false,
+      demoTime: 0,
+      recording: false,
+      subtitle: ''
+    };
+
+    function calcPressureKPa(n = state.n, T = state.T, V = state.V) {
+      return (n * R_GAS * T) / V;
+    }
+    function calcVrms(T = state.T) {
+      return Math.sqrt((3 * R_GAS * T) / MOLAR_MASS);
+    }
+
+    // Unified Scientific Colormap: Deep Obsidian Blue -> Glacier Cyan -> Champagne Gold -> Warm Amber
+    function sampleColor(u) {
+      u = Math.max(0, Math.min(1, u));
+      const stops = [
+        [0.00,  13,  33,  61],
+        [0.34,  30, 114, 152],
+        [0.58,  56, 189, 248],
+        [0.82, 226, 194, 117],
+        [1.00, 245, 158,  11]
+      ];
+      for (let i = 0; i < stops.length - 1; i++) {
+        const [t0, r0, g0, b0] = stops[i];
+        const [t1, r1, g1, b1] = stops[i + 1];
+        if (u >= t0 && u <= t1) {
+          const f = (u - t0) / (t1 - t0);
+          return [
+            Math.round(r0 + (r1 - r0) * f),
+            Math.round(g0 + (g1 - g0) * f),
+            Math.round(b0 + (b1 - b0) * f)
+          ];
+        }
+      }
+      return [245, 158, 11];
+    }
+
+    // ==================== THREE.JS SCENE SETUP ====================
+    const mount = document.getElementById('webgl-mount');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07090D);
+    scene.fog = new THREE.FogExp2(0x07090D, 0.02);
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 140);
+    camera.position.set(2.4, 4.9, 12.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    mount.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.autoRotate = false; // STRICTLY LOCKED OFF
+    controls.target.set(0, 2.35, 0);
+    controls.minDistance = 5.5;
+    controls.maxDistance = 22;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // Lighting
+    scene.add(new THREE.HemisphereLight(0xC2D1E5, 0x0E121A, 0.56));
+    const keyLight = new THREE.DirectionalLight(0xFFF6EA, 1.4);
+    keyLight.position.set(7, 13, 8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    scene.add(keyLight);
+
+    const rimCyan = new THREE.DirectionalLight(0x38BDF8, 0.55);
+    rimCyan.position.set(-8, 6, -7);
+    scene.add(rimCyan);
+
+    const thermalLight = new THREE.PointLight(0x38BDF8, 1.2, 8);
+    thermalLight.position.set(0, 0.8, 0);
+    scene.add(thermalLight);
+
+    // ==================== PROCEDURAL TEXTURES ====================
+    function makeBrushedTex() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#2E3540'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2000; i++) {
+        const y = Math.random() * 512;
+        const a = 0.02 + Math.random() * 0.045;
+        g.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+        g.fillRect(0, y, 512, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeFloorTex() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const g = c.getContext('2d');
+      const rad = g.createRadialGradient(512, 512, 50, 512, 512, 512);
+      rad.addColorStop(0, '#121822'); rad.addColorStop(0.55, '#0A0D13'); rad.addColorStop(1, '#07090D');
+      g.fillStyle = rad; g.fillRect(0, 0, 1024, 1024);
+      g.strokeStyle = 'rgba(148,163,184,0.075)';
+      for (let i = 0; i <= 1024; i += 32) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(1024, i); g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function makeCylinderScaleTex() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 512;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 1024, 512);
+      // Place crisp volume graduations on front-facing sector of quartz cylinder
+      const cx = 512;
+      g.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+      g.fillStyle = 'rgba(243, 245, 248, 0.85)';
+      g.font = '600 18px Consolas, monospace';
+      g.textAlign = 'left';
+      for (let v = 10; v <= 50; v += 2) {
+        const vol = v / 10;
+        // Map V=0..5.2L vertically onto cylinder height (y=0 bottom -> 512, y=5.2L -> 0)
+        const py = 512 - (vol / 5.3) * 512;
+        const maj = v % 10 === 0;
+        const w = maj ? 34 : 16;
+        g.lineWidth = maj ? 2.2 : 1.2;
+        g.beginPath(); g.moveTo(cx - w * 0.5, py); g.lineTo(cx + w * 0.5, py); g.stroke();
+        if (maj) {
+          g.fillText(`${vol.toFixed(1)} L`, cx + w * 0.5 + 8, py + 6);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    // Floor
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(50, 50),
+      new THREE.MeshStandardMaterial({ map: makeFloorTex(), roughness: 0.9, metalness: 0.1 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.35;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // ==================== 3D PRECISION CYLINDER APPARATUS ====================
+    const CYL_RADIUS = 1.48;
+    const CYL_BASE_Y = 0.44;
+    const CYL_HEIGHT = 4.65; // represents 5.3 L total glass height -> 1.0..5.0 L maps cleanly inside
+    const VOL_TO_Y = v => CYL_BASE_Y + (v / 5.3) * CYL_HEIGHT;
+    const Y_TO_VOL = y => ((y - CYL_BASE_Y) / CYL_HEIGHT) * 5.3;
+
+    const gunmetalMat = new THREE.MeshStandardMaterial({
+      color: 0x363E4B, map: makeBrushedTex(), metalness: 0.84, roughness: 0.32
+    });
+    const darkAnodizedMat = new THREE.MeshStandardMaterial({ color: 0x1A2029, metalness: 0.72, roughness: 0.42 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xB8C2CE, metalness: 0.92, roughness: 0.18 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xD28E58, metalness: 0.88, roughness: 0.24 });
+    const thermalPlateMat = new THREE.MeshStandardMaterial({
+      color: 0x1E293B, emissive: 0x38BDF8, emissiveIntensity: 0.55, metalness: 0.65, roughness: 0.32
+    });
+
+    // Gunmetal base slab
+    const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.46, 4.4), gunmetalMat);
+    baseSlab.position.y = -0.05;
+    baseSlab.castShadow = true; baseSlab.receiveShadow = true;
+    scene.add(baseSlab);
+
+    // 4 Corner Titanium Hex Screws
+    [[-2.4, -1.8], [2.4, -1.8], [-2.4, 1.8], [2.4, 1.8]].forEach(([x, z]) => {
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 6), steelMat);
+      h.position.set(x, 0.20, z);
+      scene.add(h);
+    });
+
+    // Thermoelectric temperature control stage (glows cyan -> champagne -> amber with T)
+    const thermoCollar = new THREE.Mesh(new THREE.CylinderGeometry(CYL_RADIUS + 0.24, CYL_RADIUS + 0.30, 0.26, 48), darkAnodizedMat);
+    thermoCollar.position.y = 0.29;
+    scene.add(thermoCollar);
+
+    const thermoPlate = new THREE.Mesh(new THREE.CylinderGeometry(CYL_RADIUS - 0.02, CYL_RADIUS - 0.02, 0.06, 48), thermalPlateMat);
+    thermoPlate.position.y = CYL_BASE_Y - 0.03;
+    scene.add(thermoPlate);
+
+    const thermoGlowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(CYL_RADIUS + 0.14, 0.035, 16, 64),
+      new THREE.MeshBasicMaterial({ color: 0x38BDF8 })
+    );
+    thermoGlowRing.rotation.x = Math.PI / 2;
+    thermoGlowRing.position.y = 0.38;
+    scene.add(thermoGlowRing);
+
+    // Twin Stainless Steel Vertical Guide Columns + Top Cross-Beam Bridge
+    const BRIDGE_Y = CYL_BASE_Y + CYL_HEIGHT + 0.38;
+    [-2.18, 2.18].forEach(xPos => {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, BRIDGE_Y + 0.1, 24), steelMat);
+      rod.position.set(xPos, (BRIDGE_Y + 0.1) * 0.5, 0);
+      rod.castShadow = true;
+      scene.add(rod);
+
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.14, 24), darkAnodizedMat);
+      foot.position.set(xPos, 0.25, 0);
+      scene.add(foot);
+    });
+    const topBridge = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.28, 0.72), gunmetalMat);
+    topBridge.position.set(0, BRIDGE_Y, 0);
+    topBridge.castShadow = true;
+    scene.add(topBridge);
+
+    // High-Transparency Quartz Glass Cylinder + Volume Graduations
+    const quartzMat = new THREE.MeshPhysicalMaterial({
+      color: 0xDCE8F7,
+      transparent: true,
+      opacity: 0.14,
+      roughness: 0.08,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const quartzCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(CYL_RADIUS, CYL_RADIUS, CYL_HEIGHT, 64, 1, true),
+      quartzMat
+    );
+    quartzCyl.position.y = CYL_BASE_Y + CYL_HEIGHT * 0.5;
+    scene.add(quartzCyl);
+
+    // Graduation markings wrap: u=0.5 (cx=512) is at theta=PI (-Z); rotate by PI so markings face front (+Z)!
+    const scaleWrap = new THREE.Mesh(
+      new THREE.CylinderGeometry(CYL_RADIUS + 0.015, CYL_RADIUS + 0.015, CYL_HEIGHT, 64, 1, true),
+      new THREE.MeshBasicMaterial({ map: makeCylinderScaleTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    );
+    scaleWrap.position.y = CYL_BASE_Y + CYL_HEIGHT * 0.5;
+    scaleWrap.rotation.y = Math.PI;
+    scene.add(scaleWrap);
+
+    // Top quartz flange collar
+    const topFlange = new THREE.Mesh(
+      new THREE.TorusGeometry(CYL_RADIUS + 0.03, 0.06, 16, 64),
+      darkAnodizedMat
+    );
+    topFlange.rotation.x = Math.PI / 2;
+    topFlange.position.y = CYL_BASE_Y + CYL_HEIGHT;
+    scene.add(topFlange);
+
+    // ==================== MACHINED METAL PISTON WITH COPPER SEALING RING ====================
+    const pistonGroup = new THREE.Group();
+    scene.add(pistonGroup);
+
+    const pistonHead = new THREE.Mesh(new THREE.CylinderGeometry(CYL_RADIUS - 0.03, CYL_RADIUS - 0.03, 0.34, 48), gunmetalMat);
+    pistonHead.position.y = 0.17;
+    pistonHead.castShadow = true;
+
+    const copperSeal1 = new THREE.Mesh(new THREE.TorusGeometry(CYL_RADIUS - 0.025, 0.042, 16, 64), copperMat);
+    copperSeal1.rotation.x = Math.PI / 2;
+    copperSeal1.position.y = 0.09;
+
+    const copperSeal2 = new THREE.Mesh(new THREE.TorusGeometry(CYL_RADIUS - 0.025, 0.042, 16, 64), copperMat);
+    copperSeal2.rotation.x = Math.PI / 2;
+    copperSeal2.position.y = 0.25;
+
+    const pistonRod = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 4.6, 24), steelMat);
+    pistonRod.position.y = 2.55;
+
+    const handleKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.38, 0.22, 32), darkAnodizedMat);
+    handleKnob.position.y = 4.9;
+    const handleAccent = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.03, 12, 36), copperMat);
+    handleAccent.rotation.x = Math.PI / 2;
+    handleAccent.position.y = 4.9;
+
+    // Invisible generous hit cylinder for smooth direct 3D dragging
+    const dragHitMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(CYL_RADIUS + 0.08, CYL_RADIUS + 0.08, 0.65, 24),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    dragHitMesh.position.y = 0.22;
+
+    pistonGroup.add(pistonHead, copperSeal1, copperSeal2, pistonRod, handleKnob, handleAccent, dragHitMesh);
+
+    // Pressure Impulse Rings on Piston Underside
+    const impulseRings = [];
+    for (let i = 0; i < 14; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.05, 0.095, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xF59E0B, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false
+        })
+      );
+      ring.rotation.x = Math.PI / 2;
+      scene.add(ring);
+      impulseRings.push({ mesh: ring, life: 0 });
+    }
+    let nextRingIdx = 0;
+
+    function triggerImpulseRing(x, z, y, colorHex) {
+      const r = impulseRings[nextRingIdx];
+      nextRingIdx = (nextRingIdx + 1) % impulseRings.length;
+      r.life = 1.0;
+      r.mesh.position.set(x, y - 0.015, z);
+      r.mesh.scale.set(1, 1, 1);
+      r.mesh.material.color.setRGB(colorHex[0] / 255, colorHex[1] / 255, colorHex[2] / 255);
+      r.mesh.material.opacity = 0.85;
+    }
+
+    // ==================== 3D MOLECULAR DYNAMICS (INSTANCED MESH ~240) ====================
+    const molGeo = new THREE.SphereGeometry(0.072, 12, 12);
+    const molMat = new THREE.MeshStandardMaterial({
+      color: 0xFFFFFF, roughness: 0.28, metalness: 0.35
+    });
+    const molMesh = new THREE.InstancedMesh(molGeo, molMat, MAX_MOLECULES);
+    scene.add(molMesh);
+
+    const mols = [];
+    const dummy = new THREE.Object3D();
+    const tmpColor = new THREE.Color();
+
+    // Box-Muller Gaussian for authentic 3D Maxwell-Boltzmann velocity components
+    function randGauss() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function initMolecules() {
+      const maxR = CYL_RADIUS - 0.14;
+      const topY = VOL_TO_Y(state.V) - 0.12;
+      const sigma = calcVrms(state.T) / Math.sqrt(3); // 1D thermal velocity std dev in m/s
+
+      for (let i = 0; i < MAX_MOLECULES; i++) {
+        const r = Math.sqrt(Math.random()) * maxR;
+        const th = Math.random() * Math.PI * 2;
+        const vx = randGauss() * sigma;
+        const vy = randGauss() * sigma;
+        const vz = randGauss() * sigma;
+        mols.push({
+          x: Math.cos(th) * r,
+          y: CYL_BASE_Y + 0.10 + Math.random() * Math.max(0.3, topY - CYL_BASE_Y - 0.15),
+          z: Math.sin(th) * r,
+          vx, vy, vz
+        });
+      }
+    }
+    initMolecules();
+
+    let lastRescaledT = state.T;
+    function rescaleVelocitiesForTemp(newT) {
+      const factor = Math.sqrt(newT / lastRescaledT);
+      lastRescaledT = newT;
+      for (let i = 0; i < MAX_MOLECULES; i++) {
+        mols[i].vx *= factor;
+        mols[i].vy *= factor;
+        mols[i].vz *= factor;
+      }
+    }
+
+    function stepMolecules(dt) {
+      const activeCount = Math.min(MAX_MOLECULES, Math.max(40, Math.round(state.n * 120)));
+      const maxR = CYL_RADIUS - 0.11;
+      const minY = CYL_BASE_Y + 0.08;
+      const pistonY = VOL_TO_Y(state.V);
+      const maxY = pistonY - 0.09;
+      const velToWorld = 0.0046; // m/s -> world units/s
+
+      for (let i = 0; i < MAX_MOLECULES; i++) {
+        if (i >= activeCount) {
+          dummy.position.set(0, -50, 0);
+          dummy.scale.set(0.001, 0.001, 0.001);
+          dummy.updateMatrix();
+          molMesh.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        const m = mols[i];
+        m.x += m.vx * velToWorld * dt;
+        m.y += m.vy * velToWorld * dt;
+        m.z += m.vz * velToWorld * dt;
+
+        // Cylindrical wall elastic reflection
+        const r = Math.hypot(m.x, m.z);
+        if (r > maxR) {
+          const nx = m.x / r, nz = m.z / r;
+          m.x = nx * maxR; m.z = nz * maxR;
+          const dot = m.vx * nx + m.vz * nz;
+          if (dot > 0) {
+            m.vx -= 2 * dot * nx;
+            m.vz -= 2 * dot * nz;
+          }
+        }
+        // Bottom thermal plate bounce
+        if (m.y < minY) {
+          m.y = minY;
+          if (m.vy < 0) m.vy = -m.vy;
+        }
+        // Piston underside bounce + pressure impulse ring!
+        if (m.y > maxY) {
+          m.y = maxY;
+          if (m.vy > 0) {
+            const spd = Math.hypot(m.vx, m.vy, m.vz);
+            m.vy = -m.vy;
+            if (spd > 420) {
+              const col = sampleColor(Math.min(1, spd / SPEED_SCALE_MAX));
+              triggerImpulseRing(m.x, m.z, pistonY, col);
+            }
+          }
+        }
+      }
+
+      // Authentic 3D equal-mass elastic molecule-molecule collisions (conserves momentum & kinetic energy!)
+      const minDist = 0.148;
+      const minDistSq = minDist * minDist;
+      for (let i = 0; i < activeCount; i++) {
+        const a = mols[i];
+        for (let j = i + 1; j < activeCount; j++) {
+          const b = mols[j];
+          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+          const dSq = dx * dx + dy * dy + dz * dz;
+          if (dSq > 1e-6 && dSq < minDistSq) {
+            const dist = Math.sqrt(dSq);
+            const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+            // Separate overlapping spheres symmetrically
+            const overlap = 0.5 * (minDist - dist);
+            a.x -= nx * overlap; a.y -= ny * overlap; a.z -= nz * overlap;
+            b.x += nx * overlap; b.y += ny * overlap; b.z += nz * overlap;
+            // Exchange normal velocity component (equal-mass elastic impulse)
+            const rvx = b.vx - a.vx, rvy = b.vy - a.vy, rvz = b.vz - a.vz;
+            const velAlongNormal = rvx * nx + rvy * ny + rvz * nz;
+            if (velAlongNormal < 0) {
+              a.vx += velAlongNormal * nx; a.vy += velAlongNormal * ny; a.vz += velAlongNormal * nz;
+              b.vx -= velAlongNormal * nx; b.vy -= velAlongNormal * ny; b.vz -= velAlongNormal * nz;
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < activeCount; i++) {
+        const m = mols[i];
+        const speed = Math.hypot(m.vx, m.vy, m.vz);
+        const [cr, cg, cb] = sampleColor(Math.min(1, speed / SPEED_SCALE_MAX));
+        tmpColor.setRGB(cr / 255, cg / 255, cb / 255);
+        molMesh.setColorAt(i, tmpColor);
+
+        dummy.position.set(m.x, m.y, m.z);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        molMesh.setMatrixAt(i, dummy.matrix);
+      }
+
+      molMesh.instanceMatrix.needsUpdate = true;
+      if (molMesh.instanceColor) molMesh.instanceColor.needsUpdate = true;
+
+      // Animate pressure impulse rings
+      for (let i = 0; i < impulseRings.length; i++) {
+        const r = impulseRings[i];
+        if (r.life > 0) {
+          r.life -= dt * 3.0;
+          const s = 1 + (1 - r.life) * 3.2;
+          r.mesh.scale.set(s, s, 1);
+          r.mesh.material.opacity = Math.max(0, r.life * 0.78);
+        }
+      }
+    }
+
+    // ==================== DIRECT 3D PISTON DRAGGING ====================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const dragPlane = new THREE.Plane();
+    const hitPoint = new THREE.Vector3();
+    let draggingPiston = false;
+    let dragOffsetY = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (state.demoRunning || state.process === 'isochoric') return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([dragHitMesh, pistonHead, handleKnob]);
+      if (hits.length > 0) {
+        draggingPiston = true;
+        controls.enabled = false;
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        camDir.y = 0; camDir.normalize();
+        dragPlane.setFromNormalAndCoplanarPoint(camDir, new THREE.Vector3(0, pistonGroup.position.y, 0));
+        if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+          dragOffsetY = pistonGroup.position.y - hitPoint.y;
+        }
+        renderer.domElement.style.cursor = 'ns-resize';
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!draggingPiston) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+        const newY = hitPoint.y + dragOffsetY;
+        const newV = Math.max(1.0, Math.min(5.0, Y_TO_VOL(newY)));
+        applyVolumeChange(Math.round(newV * 20) / 20);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (draggingPiston) {
+        draggingPiston = false;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+      }
+    });
+
+    // ==================== THERMODYNAMIC CONSTRAINTS & STATE SYNC ====================
+    const sliderV = document.getElementById('slider-v');
+    const sliderT = document.getElementById('slider-t');
+    const sliderN = document.getElementById('slider-n');
+    const dispV = document.getElementById('disp-v');
+    const dispT = document.getElementById('disp-t');
+    const dispN = document.getElementById('disp-n');
+    const kpiP = document.getElementById('kpi-p');
+    const kpiVrms = document.getElementById('kpi-vrms');
+    const cbarCursor = document.getElementById('cbar-cursor');
+    const cbarVrms = document.getElementById('cbar-vrms');
+    const pvBadge = document.getElementById('pv-badge');
+    const mbBadge = document.getElementById('mb-badge');
+    const subtitleEl = document.getElementById('subtitle-bar');
+
+    function pushHistory() {
+      const last = state.history[state.history.length - 1];
+      if (!last || Math.abs(last.V - state.V) > 0.03 || Math.abs(last.P - state.P) > 12) {
+        state.history.push({ V: state.V, P: state.P });
+        if (state.history.length > 260) state.history.shift();
+      }
+    }
+
+    function syncAll() {
+      state.P = calcPressureKPa();
+      state.vRms = calcVrms();
+      pushHistory();
+
+      pistonGroup.position.y = VOL_TO_Y(state.V);
+
+      // Update thermal plate emissive color from T (200K cyan -> 400K gold -> 600K amber)
+      const tNorm = Math.max(0, Math.min(1, (state.T - 200) / 400));
+      const [tr, tg, tb] = sampleColor(0.32 + tNorm * 0.68);
+      thermalPlateMat.emissive.setRGB(tr / 255, tg / 255, tb / 255);
+      thermalPlateMat.emissiveIntensity = 0.4 + tNorm * 0.65;
+      thermoGlowRing.material.color.setRGB(tr / 255, tg / 255, tb / 255);
+      thermalLight.color.setRGB(tr / 255, tg / 255, tb / 255);
+
+      sliderV.value = state.V;
+      sliderT.value = state.T;
+      sliderN.value = state.n;
+      dispV.textContent = `${state.V.toFixed(2)} L`;
+      dispT.textContent = `${Math.round(state.T)} K`;
+      dispN.textContent = `${state.n.toFixed(2)} mol`;
+      kpiP.textContent = `${state.P.toFixed(1)} kPa`;
+      kpiVrms.textContent = `${Math.round(state.vRms)} m/s`;
+      cbarVrms.textContent = `v_rms ${Math.round(state.vRms)} m/s`;
+      pvBadge.textContent = `P=${state.P.toFixed(0)} kPa · V=${state.V.toFixed(2)} L`;
+      mbBadge.textContent = `T = ${Math.round(state.T)} K`;
+
+      const vRatio = Math.max(0, Math.min(1, state.vRms / SPEED_SCALE_MAX));
+      cbarCursor.style.top = `${Math.round((1 - vRatio) * 100)}%`;
+    }
+
+    function applyVolumeChange(newV) {
+      if (state.process === 'isochoric') return;
+      state.V = Math.max(1.0, Math.min(5.0, newV));
+      if (state.process === 'isobaric') {
+        const reqT = (state.lockedP * state.V) / (state.n * R_GAS);
+        if (reqT >= 200 && reqT <= 600) {
+          state.T = reqT;
+          rescaleVelocitiesForTemp(state.T);
+        } else {
+          state.T = Math.max(200, Math.min(600, reqT));
+          state.V = Math.max(1.0, Math.min(5.0, (state.n * R_GAS * state.T) / state.lockedP));
+          rescaleVelocitiesForTemp(state.T);
+        }
+      }
+      syncAll();
+    }
+
+    function applyTempChange(newT) {
+      if (state.process === 'isothermal') return;
+      state.T = Math.max(200, Math.min(600, newT));
+      if (state.process === 'isobaric') {
+        const reqV = (state.n * R_GAS * state.T) / state.lockedP;
+        if (reqV >= 1.0 && reqV <= 5.0) {
+          state.V = reqV;
+        } else {
+          state.V = Math.max(1.0, Math.min(5.0, reqV));
+          state.T = (state.lockedP * state.V) / (state.n * R_GAS);
+        }
+      }
+      rescaleVelocitiesForTemp(state.T);
+      syncAll();
+    }
+
+    function applyMolChange(newN) {
+      state.n = Math.max(0.5, Math.min(2.0, newN));
+      if (state.process === 'isobaric') {
+        state.V = Math.max(1.0, Math.min(5.0, (state.n * R_GAS * state.T) / state.lockedP));
+      }
+      syncAll();
+    }
+
+    const procBtns = document.querySelectorAll('.proc-btn');
+    function setProcess(p) {
+      state.process = p;
+      state.lockedP = calcPressureKPa();
+      procBtns.forEach(b => b.classList.toggle('active', b.dataset.proc === p));
+      sliderT.disabled = (p === 'isothermal');
+      sliderV.disabled = (p === 'isochoric');
+    }
+    procBtns.forEach(b => b.addEventListener('click', () => setProcess(b.dataset.proc)));
+
+    sliderV.addEventListener('input', e => applyVolumeChange(parseFloat(e.target.value)));
+    sliderT.addEventListener('input', e => applyTempChange(parseFloat(e.target.value)));
+    sliderN.addEventListener('input', e => applyMolChange(parseFloat(e.target.value)));
+    document.getElementById('btn-clear-trace').addEventListener('click', () => {
+      state.history = [{ V: state.V, P: state.P }];
+    });
+    document.getElementById('ctrl-head').addEventListener('click', () => {
+      document.getElementById('ctrl-panel').classList.toggle('collapsed');
+    });
+
+    // ==================== 2D SCIENTIFIC CHARTS (P-V & MAXWELL-BOLTZMANN) ====================
+    const pvCanvas = document.getElementById('pv-canvas');
+    const pvCtx = pvCanvas.getContext('2d');
+    const mbCanvas = document.getElementById('mb-canvas');
+    const mbCtx = mbCanvas.getContext('2d');
+
+    function drawPVChart() {
+      const W = pvCanvas.width, H = pvCanvas.height;
+      pvCtx.fillStyle = '#080C12';
+      pvCtx.fillRect(0, 0, W, H);
+
+      const padL = 44, padR = 14, padT = 12, padB = 22;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      // Adaptive pressure ceiling so high-n / high-T / low-V states never clip
+      const pMax = Math.max(3500, Math.ceil(calcPressureKPa(state.n, 600, 1.0) / 1000) * 1000);
+
+      const mapX = v => padL + ((v - 0.8) / 4.4) * pw;
+      const mapY = p => padT + ph - Math.min(1, p / pMax) * ph;
+
+      // Grid
+      pvCtx.strokeStyle = 'rgba(255,255,255,0.07)';
+      pvCtx.lineWidth = 1;
+      for (let k = 0; k <= 4; k++) {
+        const y = padT + (k / 4) * ph;
+        pvCtx.beginPath(); pvCtx.moveTo(padL, y); pvCtx.lineTo(padL + pw, y); pvCtx.stroke();
+      }
+      for (let v = 1; v <= 5; v++) {
+        const x = mapX(v);
+        pvCtx.beginPath(); pvCtx.moveTo(x, padT); pvCtx.lineTo(x, padT + ph); pvCtx.stroke();
+      }
+
+      // Isotherm Reference Family (200K .. 600K)
+      [200, 300, 400, 500, 600].forEach(temp => {
+        pvCtx.beginPath();
+        let started = false;
+        for (let v = 1.0; v <= 5.0; v += 0.1) {
+          const p = calcPressureKPa(state.n, temp, v);
+          if (p > pMax) continue;
+          const x = mapX(v), y = mapY(p);
+          if (!started) { pvCtx.moveTo(x, y); started = true; } else pvCtx.lineTo(x, y);
+        }
+        pvCtx.strokeStyle = temp === Math.round(state.T / 100) * 100
+          ? 'rgba(56, 189, 248, 0.32)' : 'rgba(148, 163, 184, 0.15)';
+        pvCtx.lineWidth = 1;
+        pvCtx.stroke();
+      });
+
+      // Historical Trajectory Line
+      if (state.history.length > 1) {
+        pvCtx.beginPath();
+        state.history.forEach((pt, idx) => {
+          const x = mapX(pt.V), y = mapY(pt.P);
+          if (idx === 0) pvCtx.moveTo(x, y); else pvCtx.lineTo(x, y);
+        });
+        pvCtx.strokeStyle = '#E2C275';
+        pvCtx.lineWidth = 2;
+        pvCtx.stroke();
+      }
+
+      // Current State Point + Crosshair
+      const cx = mapX(state.V), cy = mapY(state.P);
+      pvCtx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
+      pvCtx.setLineDash([3, 3]);
+      pvCtx.beginPath(); pvCtx.moveTo(cx, padT); pvCtx.lineTo(cx, padT + ph); pvCtx.stroke();
+      pvCtx.beginPath(); pvCtx.moveTo(padL, cy); pvCtx.lineTo(padL + pw, cy); pvCtx.stroke();
+      pvCtx.setLineDash([]);
+
+      pvCtx.beginPath(); pvCtx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+      pvCtx.fillStyle = '#F59E0B'; pvCtx.fill();
+      pvCtx.strokeStyle = '#FFFFFF'; pvCtx.lineWidth = 1.4; pvCtx.stroke();
+
+      // Axis labels
+      pvCtx.fillStyle = '#7E8A9B';
+      pvCtx.font = '9.5px Consolas, monospace';
+      pvCtx.textAlign = 'right';
+      pvCtx.fillText(`${pMax}`, padL - 5, padT + 7);
+      pvCtx.fillText(`${Math.round(pMax * 0.5)}`, padL - 5, padT + ph * 0.5 + 3);
+      pvCtx.fillText('0 kPa', padL - 5, padT + ph + 3);
+      pvCtx.textAlign = 'center';
+      [1, 2, 3, 4, 5].forEach(v => pvCtx.fillText(`${v}L`, mapX(v), H - 6));
+      pvCtx.textAlign = 'left';
+    }
+
+    function drawMaxwellChart() {
+      const W = mbCanvas.width, H = mbCanvas.height;
+      mbCtx.fillStyle = '#080C12';
+      mbCtx.fillRect(0, 0, W, H);
+
+      const padL = 30, padR = 14, padT = 12, padB = 22;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      const vMax = 1200; // m/s
+      const BINS = 24;
+      const binWidth = vMax / BINS;
+      const counts = new Float32Array(BINS);
+      const activeCount = Math.min(MAX_MOLECULES, Math.max(40, Math.round(state.n * 120)));
+
+      for (let i = 0; i < activeCount; i++) {
+        const s = Math.hypot(mols[i].vx, mols[i].vy, mols[i].vz);
+        const b = Math.min(BINS - 1, Math.floor(s / binWidth));
+        counts[b]++;
+      }
+
+      // Grid
+      mbCtx.strokeStyle = 'rgba(255,255,255,0.07)';
+      mbCtx.lineWidth = 1;
+      for (let k = 0; k <= 3; k++) {
+        const y = padT + (k / 3) * ph;
+        mbCtx.beginPath(); mbCtx.moveTo(padL, y); mbCtx.lineTo(padL + pw, y); mbCtx.stroke();
+      }
+
+      // Empirical Molecule Speed Histogram Bars colored by speed
+      const maxDensity = 0.0029;
+      for (let b = 0; b < BINS; b++) {
+        const density = counts[b] / (activeCount * binWidth);
+        const barH = Math.min(ph, (density / maxDensity) * ph);
+        const bx = padL + (b / BINS) * pw;
+        const bw = pw / BINS - 2;
+        const vMid = (b + 0.5) * binWidth;
+        const [r, g, bl] = sampleColor(Math.min(1, vMid / SPEED_SCALE_MAX));
+        mbCtx.fillStyle = `rgba(${r},${g},${bl},0.55)`;
+        mbCtx.fillRect(bx + 1, padT + ph - barH, bw, barH);
+      }
+
+      // Smooth Analytical Maxwell-Boltzmann Curve: f(v) = 4*pi*(M/(2*pi*R*T))^(3/2) * v^2 * exp(-M*v^2/(2*R*T))
+      const a = MOLAR_MASS / (2 * R_GAS * state.T);
+      const pref = 4 * Math.PI * Math.pow(a / Math.PI, 1.5);
+      mbCtx.beginPath();
+      for (let i = 0; i <= 100; i++) {
+        const v = (i / 100) * vMax;
+        const f = pref * v * v * Math.exp(-a * v * v);
+        const x = padL + (v / vMax) * pw;
+        const y = padT + ph - Math.min(1, f / maxDensity) * ph;
+        if (i === 0) mbCtx.moveTo(x, y); else mbCtx.lineTo(x, y);
+      }
+      mbCtx.strokeStyle = '#F3F5F8';
+      mbCtx.lineWidth = 1.8;
+      mbCtx.stroke();
+
+      // v_rms vertical indicator line
+      const rx = padL + (Math.min(vMax, state.vRms) / vMax) * pw;
+      mbCtx.strokeStyle = '#38BDF8';
+      mbCtx.setLineDash([3, 3]);
+      mbCtx.beginPath(); mbCtx.moveTo(rx, padT); mbCtx.lineTo(rx, padT + ph); mbCtx.stroke();
+      mbCtx.setLineDash([]);
+
+      mbCtx.fillStyle = '#38BDF8';
+      mbCtx.font = '9.5px Consolas, monospace';
+      mbCtx.fillText(`v_rms`, Math.min(padL + pw - 36, rx + 4), padT + 10);
+
+      // X axis labels
+      mbCtx.fillStyle = '#7E8A9B';
+      mbCtx.textAlign = 'center';
+      [0, 300, 600, 900, 1200].forEach(v => {
+        mbCtx.fillText(`${v}`, padL + (v / vMax) * pw, H - 6);
+      });
+      mbCtx.textAlign = 'left';
+    }
+
+    // ==================== 16s AUTO DEMO & HD 16:9 WEBM RECORDER ====================
+    const btnDemo = document.getElementById('btn-demo');
+    const btnDemoText = document.getElementById('btn-demo-text');
+    const btnRecord = document.getElementById('btn-record');
+    const btnRecordText = document.getElementById('btn-record-text');
+
+    function setSubtitle(text) {
+      state.subtitle = text;
+      subtitleEl.textContent = text;
+      subtitleEl.classList.toggle('visible', Boolean(text));
+    }
+
+    function startDemo(withRec = false) {
+      state.demoRunning = true;
+      state.demoTime = 0;
+      setProcess('free');
+      state.n = 1.0;
+      state.T = 300;
+      state.V = 4.5;
+      rescaleVelocitiesForTemp(300);
+      state.history = [];
+      syncAll();
+      setProcess('isothermal');
+      btnDemo.classList.add('active');
+      btnDemoText.textContent = '演示进行中…';
+      if (withRec) startRecording();
+    }
+
+    function stopDemo() {
+      state.demoRunning = false;
+      btnDemo.classList.remove('active');
+      btnDemoText.textContent = '自动演示';
+      setSubtitle('');
+      if (state.recording) stopRecording();
+    }
+
+    function stepDemo(dt) {
+      state.demoTime += dt;
+      const t = state.demoTime;
+      if (t < 5.0) {
+        setSubtitle('阶段 1/3 · 等温压缩（T = 300 K 恒定）：活塞下压，压强沿等温线双曲线上升');
+        if (state.process !== 'isothermal') setProcess('isothermal');
+        const f = t / 5.0;
+        const v = 4.5 - 2.6 * (0.5 - 0.5 * Math.cos(f * Math.PI));
+        applyVolumeChange(v);
+      } else if (t < 10.5) {
+        setSubtitle('阶段 2/3 · 等压升温（P 恒定）：温度升高推动活塞上升，速率分布向高速右移');
+        if (state.process !== 'isobaric') setProcess('isobaric');
+        const f = (t - 5.0) / 5.5;
+        const temp = 300 + 240 * (0.5 - 0.5 * Math.cos(f * Math.PI));
+        applyTempChange(temp);
+      } else if (t < 16.0) {
+        setSubtitle('阶段 3/3 · 等容降温（V 恒定）：锁定活塞容积，温度降低导致压强线性下降');
+        if (state.process !== 'isochoric') setProcess('isochoric');
+        const f = (t - 10.5) / 5.5;
+        const temp = 540 - 300 * (0.5 - 0.5 * Math.cos(f * Math.PI));
+        applyTempChange(temp);
+      } else {
+        stopDemo();
+      }
+    }
+
+    // Strict 16:9 (1280x720) HD Composite Recorder (3D + Colorbar + P-V + Maxwell + Right HUD + Subtitles)
+    const recCanvas = document.createElement('canvas');
+    recCanvas.width = 1280; recCanvas.height = 720;
+    const recCtx = recCanvas.getContext('2d');
+    let mediaRecorder = null, recChunks = [];
+
+    function drawCompositeFrame() {
+      const W = 1280, H = 720;
+      recCtx.fillStyle = '#07090D';
+      recCtx.fillRect(0, 0, W, H);
+
+      const src = renderer.domElement;
+      const srcAsp = src.width / src.height, dstAsp = W / H;
+      let sx = 0, sy = 0, sw = src.width, sh = src.height;
+      if (srcAsp > dstAsp) { sw = src.height * dstAsp; sx = (src.width - sw) * 0.5; }
+      else { sh = src.width / dstAsp; sy = (src.height - sh) * 0.5; }
+      recCtx.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+
+      // Header
+      recCtx.fillStyle = '#F59E0B';
+      recCtx.beginPath(); recCtx.arc(28, 28, 3.5, 0, Math.PI * 2); recCtx.fill();
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '600 10.5px Consolas, monospace';
+      recCtx.fillText('EXP—03 / THERMODYNAMICS · IDEAL GAS LAW PV = nRT', 40, 32);
+      recCtx.fillStyle = '#F3F5F8'; recCtx.font = '600 21px "Microsoft YaHei UI", sans-serif';
+      recCtx.fillText('理想气体状态方程', 24, 58);
+
+      // Left Colorbar
+      const cbX = 24, cbY = 104, cbW = 90, cbH = 250;
+      recCtx.fillStyle = 'rgba(12,16,23,0.84)'; recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(cbX, cbY, cbW, cbH); recCtx.strokeRect(cbX, cbY, cbW, cbH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '600 10px Consolas, monospace';
+      recCtx.fillText('SPEED |v|', cbX + 10, cbY + 20);
+      const barX = cbX + 12, barY = cbY + 30, barW = 10, barH = 186;
+      const grad = recCtx.createLinearGradient(0, barY + barH, 0, barY);
+      grad.addColorStop(0, '#0D213D'); grad.addColorStop(0.3, '#155E75');
+      grad.addColorStop(0.56, '#38BDF8'); grad.addColorStop(0.8, '#E2C275'); grad.addColorStop(1, '#F59E0B');
+      recCtx.fillStyle = grad; recCtx.fillRect(barX, barY, barW, barH);
+      recCtx.fillStyle = '#F59E0B'; recCtx.fillText('1100', barX + 16, barY + 9);
+      recCtx.fillStyle = '#38BDF8'; recCtx.fillText('0', barX + 16, barY + barH);
+      recCtx.fillStyle = '#E2C275'; recCtx.fillText(`v_rms ${Math.round(state.vRms)}`, cbX + 10, cbY + cbH - 10);
+      const rat = Math.max(0, Math.min(1, state.vRms / SPEED_SCALE_MAX));
+      recCtx.fillStyle = '#FFFFFF'; recCtx.fillRect(barX - 4, barY + (1 - rat) * barH - 1, barW + 8, 2.5);
+
+      // Bottom-Left P-V Phase Chart
+      const pX = 24, pY = 532, pW = 380, pH = 166;
+      recCtx.fillStyle = 'rgba(12,16,23,0.88)'; recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(pX, pY, pW, pH); recCtx.strokeRect(pX, pY, pW, pH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '600 9.5px Consolas, monospace';
+      recCtx.fillText(`P–V PHASE DIAGRAM · P=${state.P.toFixed(0)} kPa`, pX + 10, pY + 18);
+      recCtx.drawImage(pvCanvas, pX + 10, pY + 26, pW - 20, pH - 36);
+
+      // Bottom-Center Maxwell Speed Distribution Chart
+      const mX = 418, mY = 532, mW = 380, mH = 166;
+      recCtx.fillStyle = 'rgba(12,16,23,0.88)'; recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(mX, mY, mW, mH); recCtx.strokeRect(mX, mY, mW, mH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.fillText(`MAXWELL DISTRIBUTION · T=${Math.round(state.T)} K`, mX + 10, mY + 18);
+      recCtx.drawImage(mbCanvas, mX + 10, mY + 26, mW - 20, mH - 36);
+
+      // Right Control Panel HUD Snapshot
+      const rX = W - 266, rY = 54, rW = 242, rH = 310;
+      recCtx.fillStyle = 'rgba(12,16,23,0.86)'; recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(rX, rY, rW, rH); recCtx.strokeRect(rX, rY, rW, rH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '600 10px Consolas, monospace';
+      recCtx.fillText('THERMODYNAMIC CONTROL', rX + 12, rY + 22);
+
+      recCtx.fillStyle = '#F59E0B'; recCtx.font = '600 14px Consolas, monospace';
+      recCtx.fillText(`P: ${state.P.toFixed(1)} kPa`, rX + 12, rY + 52);
+      recCtx.fillStyle = '#38BDF8';
+      recCtx.fillText(`v_rms: ${Math.round(state.vRms)} m/s`, rX + 12, rY + 76);
+
+      const procNames = { free: '自由调节', isothermal: '等温过程 (T)', isobaric: '等压过程 (P)', isochoric: '等容过程 (V)' };
+      recCtx.fillStyle = '#E2C275'; recCtx.font = '600 11.5px "Microsoft YaHei UI", sans-serif';
+      recCtx.fillText(`过程锁定：${procNames[state.process]}`, rX + 12, rY + 106);
+
+      const drawSl = (lbl, val, fr, y0, col) => {
+        recCtx.fillStyle = '#9AA5B4'; recCtx.font = '500 11px "Microsoft YaHei UI", sans-serif';
+        recCtx.fillText(lbl, rX + 12, y0);
+        recCtx.fillStyle = col; recCtx.font = '600 11px Consolas, monospace';
+        recCtx.textAlign = 'right'; recCtx.fillText(val, rX + rW - 12, y0); recCtx.textAlign = 'left';
+        recCtx.fillStyle = 'rgba(255,255,255,0.14)'; recCtx.fillRect(rX + 12, y0 + 9, rW - 24, 3);
+        recCtx.fillStyle = col; recCtx.fillRect(rX + 12, y0 + 9, (rW - 24) * fr, 3);
+        recCtx.fillStyle = '#FFFFFF'; recCtx.fillRect(rX + 12 + (rW - 24) * fr - 3, y0 + 5, 7, 10);
+      };
+      drawSl('容积 V', `${state.V.toFixed(2)} L`, (state.V - 1) / 4, rY + 144, '#38BDF8');
+      drawSl('温度 T', `${Math.round(state.T)} K`, (state.T - 200) / 400, rY + 194, '#F59E0B');
+      drawSl('物质的量 n', `${state.n.toFixed(2)} mol`, (state.n - 0.5) / 1.5, rY + 244, '#E2C275');
+
+      // Subtitle
+      if (state.subtitle) {
+        recCtx.font = '500 13.5px "Microsoft YaHei UI", sans-serif';
+        const tw = recCtx.measureText(state.subtitle).width;
+        const bw = tw + 36, bx = (W - bw) * 0.5, by = 68;
+        recCtx.fillStyle = 'rgba(7, 9, 13, 0.88)';
+        recCtx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+        recCtx.fillRect(bx, by, bw, 32); recCtx.strokeRect(bx, by, bw, 32);
+        recCtx.fillStyle = '#F3F5F8';
+        recCtx.fillText(state.subtitle, bx + 18, by + 21);
+      }
+    }
+
+    function startRecording() {
+      const stream = recCanvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      recChunks = [];
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'EXP03_理想气体状态方程_16x9完整UI演示.webm';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      };
+      mediaRecorder.start();
+      state.recording = true;
+      btnRecord.classList.add('recording');
+      btnRecordText.textContent = '录制中 (16s)…';
+    }
+
+    function stopRecording() {
+      state.recording = false;
+      btnRecord.classList.remove('recording');
+      btnRecordText.textContent = '录制演示视频';
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    }
+
+    btnDemo.addEventListener('click', () => { if (state.demoRunning) stopDemo(); else startDemo(false); });
+    btnRecord.addEventListener('click', () => { if (state.recording) stopDemo(); else startDemo(true); });
+
+    // ==================== MAIN ANIMATION LOOP ====================
+    syncAll();
+    let prevTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.04, (now - prevTime) / 1000);
+      prevTime = now;
+
+      if (state.demoRunning) stepDemo(dt);
+      stepMolecules(dt);
+      drawPVChart();
+      drawMaxwellChart();
+      controls.update();
+      renderer.render(scene, camera);
+      if (state.recording) drawCompositeFrame();
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

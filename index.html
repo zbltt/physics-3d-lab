@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>大学物理 3D 交互演示系统 | 沈阳航空航天大学 · 张昊阳</title>
+  <style>
+    :root {
+      --primary: #1E3A5F;
+      --accent: #B45309;
+      --bg: #F8FAFC;
+      --fg: #0F172A;
+      --card: #FFFFFF;
+      --muted: #E9EEF5;
+      --muted-fg: #475569;
+      --border: #CBD5E1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+      display: flex; flex-direction: column;
+    }
+    .top-bar { height: 4px; background: var(--primary); position: relative; }
+    .top-bar::before { content: ''; position: absolute; left: 0; top: 0; width: 120px; height: 4px; background: var(--accent); }
+    .wrap { max-width: 1040px; width: 100%; margin: 0 auto; padding: 48px 24px; flex: 1; }
+    .mono { font-family: 'Cascadia Code', Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .eyebrow { font-size: 12px; letter-spacing: 0.14em; color: var(--primary); font-weight: 600; margin-bottom: 12px; }
+    h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; }
+    .sub { color: var(--muted-fg); font-size: 15px; margin-bottom: 36px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-top: 3px solid var(--primary);
+      padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+      text-decoration: none; color: inherit; transition: transform 0.18s, border-color 0.18s;
+    }
+    .card:hover { transform: translateY(-2px); border-top-color: var(--accent); }
+    .tag { font-size: 11px; letter-spacing: 0.14em; color: var(--accent); font-weight: 700; margin-bottom: 8px; }
+    .card h2 { font-size: 20px; margin-bottom: 8px; }
+    .formula { display: inline-block; padding: 4px 10px; background: var(--muted); color: var(--primary); font-family: Georgia, serif; font-size: 15px; margin-bottom: 10px; }
+    .desc { font-size: 13.5px; color: var(--muted-fg); line-height: 1.65; }
+    .cta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--primary); }
+    footer {
+      max-width: 1040px; width: 100%; margin: 0 auto; padding: 18px 24px 28px;
+      border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-fg);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar"></div>
+  <main class="wrap">
+    <div class="eyebrow mono">SHENYANG AEROSPACE UNIVERSITY · UNIVERSITY PHYSICS LAB</div>
+    <h1>大学物理 3D 交互演示系统</h1>
+    <p class="sub">点击下方任意实验卡片，即可进入 Three.js 实时参数化交互仿真界面。</p>
+
+    <div class="grid">
+      <a class="card" href="./exp01_electrostatic.html">
+        <div>
+          <div class="tag mono">EXP—01 · ELECTROMAGNETISM</div>
+          <h2>用恒定电流模拟静电场</h2>
+          <div class="formula">∇²<i>V</i> = 0</div>
+          <p class="desc">100×100 拉普拉斯方程 SOR 实时求解，严格平面热力图、等势线与电场粒子流空间分层解构、3D 激光虚拟探针。</p>
+        </div>
+        <span class="cta">进入实时交互模型 ↗</span>
+      </a>
+
+      <a class="card" href="./exp02_hall_effect.html">
+        <div>
+          <div class="tag mono">EXP—02 · ELECTROMAGNETISM</div>
+          <h2>用霍尔元件测磁场</h2>
+          <div class="formula"><i>U</i><sub>H</sub> = <i>K</i><sub>H</sub> · <i>I</i><sub>S</sub> · <i>B</i></div>
+          <p class="desc">螺线管半剖透视轴向磁感线、滑轨霍尔探杆、N/P 型载流子洛伦兹偏转微观动画与双向 B(x) 分布曲线联动。</p>
+        </div>
+        <span class="cta">进入实时交互模型 ↗</span>
+      </a>
+
+      <a class="card" href="./exp03_ideal_gas.html">
+        <div>
+          <div class="tag mono">EXP—03 · THERMODYNAMICS</div>
+          <h2>理想气体状态方程</h2>
+          <div class="formula"><i>PV</i> = <i>nRT</i></div>
+          <p class="desc">240 分子三维弹性碰撞动力学、支持鼠标直接 3D 推拉活塞、四种热力学过程锁定、实时 P–V 相图与麦克斯韦速率分布。</p>
+        </div>
+        <span class="cta">进入实时交互模型 ↗</span>
+      </a>
+    </div>
+  </main>
+  <footer>
+    <span>沈阳航空航天大学 · 大学物理实验加分项目</span>
+    <span class="mono">张昊阳 · 253427051201 · 国际教育学院 · 2026年12月8日</span>
+  </footer>
+</body>
+</html>

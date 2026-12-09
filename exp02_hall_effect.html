@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXP-02 · 用霍尔元件测磁场 | 大学物理 3D 精密交互演示</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg-obsidian: #07090D;
+      --panel-bg: rgba(12, 16, 23, 0.80);
+      --panel-border: rgba(255, 255, 255, 0.11);
+      --rule-soft: rgba(255, 255, 255, 0.08);
+      --ink-1: #F3F5F8;
+      --ink-2: #9AA5B4;
+      --ink-3: #5E6877;
+      --cyan: #38BDF8;
+      --gold: #E2C275;
+      --amber: #F59E0B;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-obsidian);
+      color: var(--ink-1);
+      font-family: 'PingFang SC', 'Microsoft YaHei UI', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .mono {
+      font-family: 'Cascadia Code', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #webgl-mount { position: fixed; inset: 0; z-index: 1; }
+
+    /* Top-Left Header */
+    .hud-header {
+      position: fixed; top: 18px; left: 24px; z-index: 20;
+      pointer-events: none; display: flex; flex-direction: column; gap: 4px;
+    }
+    .hud-eyebrow {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; letter-spacing: 0.16em; color: var(--ink-2);
+    }
+    .hud-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
+      box-shadow: 0 0 8px rgba(226, 194, 117, 0.65);
+    }
+    .hud-title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+    .hud-sub { font-size: 12px; color: var(--ink-3); }
+
+    /* Top-Right Action Buttons */
+    .hud-actions {
+      position: fixed; top: 18px; right: 24px; z-index: 30;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .action-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      color: var(--ink-1); font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .action-btn:hover { border-color: rgba(226, 194, 117, 0.55); background: rgba(18, 25, 36, 0.92); }
+    .action-btn.active { border-color: var(--gold); background: rgba(226, 194, 117, 0.16); }
+    .action-btn.recording { border-color: #EF4444; background: rgba(239, 68, 68, 0.18); color: #FECACA; }
+    .rec-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+    .action-btn.recording .rec-dot { background: #EF4444; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+    /* Left Dynamic Colorbar */
+    .colorbar-panel {
+      position: fixed; left: 24px; top: 108px; z-index: 20;
+      pointer-events: none; padding: 12px 11px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      display: flex; flex-direction: column; gap: 7px; width: 92px;
+    }
+    .cbar-title { font-size: 10px; letter-spacing: 0.12em; color: var(--ink-2); }
+    .cbar-body { position: relative; display: flex; gap: 9px; height: 196px; }
+    .cbar-bar {
+      position: relative; width: 10px; height: 100%; border-radius: 2px;
+      background: linear-gradient(to top, #0D213D 0%, #155E75 28%, #38BDF8 55%, #E2C275 80%, #F59E0B 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16); flex-shrink: 0;
+    }
+    .cbar-cursor {
+      position: absolute; left: -5px; width: 20px; height: 2px;
+      background: #FFFFFF; box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+      top: 50%; transition: top 0.06s linear;
+    }
+    .cbar-ticks {
+      display: flex; flex-direction: column; justify-content: space-between;
+      height: 100%; font-size: 10px; color: var(--ink-2);
+    }
+    .cbar-unit { font-size: 9.5px; color: var(--ink-3); }
+
+    /* Bottom Scientific Multi-Viewport Dock (Micro Carriers + B-x Curve) */
+    .bottom-dock {
+      position: fixed; left: 24px; bottom: 18px; right: 326px; z-index: 20;
+      display: flex; align-items: stretch; gap: 14px;
+      pointer-events: none;
+    }
+    .sci-card {
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 4px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .sci-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10px; letter-spacing: 0.11em; color: var(--ink-2);
+    }
+    .micro-card { width: 280px; flex-shrink: 0; }
+    .bx-card { flex: 1; min-width: 300px; max-width: 520px; }
+    canvas.sci-canvas { display: block; width: 100%; height: 126px; border-radius: 2px; }
+
+    /* Right Collapsible Frosted Glass Control Panel */
+    .ctrl-panel {
+      position: fixed; top: 64px; right: 24px; z-index: 25;
+      width: 286px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+    }
+    .ctrl-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-bottom: 1px solid var(--rule-soft); cursor: pointer;
+    }
+    .ctrl-head-title { font-size: 11px; letter-spacing: 0.14em; color: var(--ink-2); font-weight: 600; }
+    .ctrl-panel.collapsed .ctrl-body { display: none; }
+    .ctrl-panel.collapsed .ctrl-toggle-icon { transform: rotate(180deg); }
+    .ctrl-body {
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 12px;
+      max-height: calc(100vh - 120px); overflow-y: auto;
+    }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--rule-soft);
+    }
+    .kpi-box {
+      padding: 8px 10px; border-radius: 3px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--rule-soft);
+    }
+    .kpi-label { font-size: 9.5px; letter-spacing: 0.1em; color: var(--ink-3); }
+    .kpi-val { font-size: 15px; font-weight: 600; margin-top: 3px; }
+
+    .slider-row { display: flex; flex-direction: column; gap: 5px; }
+    .slider-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); }
+    .slider-val { font-weight: 600; font-size: 12px; color: var(--gold); }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 3px; border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15); outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 13px; height: 13px; border-radius: 2px;
+      background: #F3F5F8; border: 1.5px solid var(--gold); cursor: pointer;
+    }
+
+    .ctrl-label { font-size: 10px; letter-spacing: 0.1em; color: var(--ink-3); margin-bottom: 5px; display: block; }
+    .seg-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .seg-btn {
+      padding: 7px 6px; border-radius: 3px;
+      border: 1px solid var(--panel-border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--ink-2); font-size: 11.5px; cursor: pointer; transition: all 0.18s;
+    }
+    .seg-btn:hover { border-color: rgba(226, 194, 117, 0.45); color: var(--ink-1); }
+    .seg-btn.active { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); color: #FFFFFF; font-weight: 600; }
+    .seg-btn.active-warm { border-color: var(--amber); background: rgba(245, 158, 11, 0.16); color: #FFFFFF; font-weight: 600; }
+
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--ink-2); cursor: pointer;
+      padding-top: 8px; border-top: 1px solid var(--rule-soft);
+    }
+    .switch-row input { accent-color: var(--gold); width: 14px; height: 14px; cursor: pointer; }
+
+    /* Subtitle Overlay (Top-Center Clear Sky) */
+    .subtitle-bar {
+      position: fixed; top: 20px; left: 53%; transform: translateX(-50%);
+      z-index: 25; pointer-events: none;
+      padding: 7px 18px; border-radius: 3px;
+      background: rgba(7, 9, 13, 0.88);
+      border: 1px solid rgba(226, 194, 117, 0.45);
+      color: var(--ink-1); font-size: 12px; letter-spacing: 0.03em;
+      opacity: 0; transition: opacity 0.25s; white-space: nowrap;
+    }
+    .subtitle-bar.visible { opacity: 1; }
+
+    #offline-banner {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: #07090D; color: #F3F5F8;
+      align-items: center; justify-content: center; text-align: center; padding: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div id="webgl-mount"></div>
+
+  <header class="hud-header">
+    <div class="hud-eyebrow mono">
+      <span class="hud-dot"></span>
+      <span>EXP—02 / ELECTROMAGNETISM · HALL EFFECT MAGNETOMETER</span>
+    </div>
+    <div class="hud-title">用霍尔元件测磁场</div>
+    <div class="hud-sub">螺线管轴向磁场分布 B(x) · 宏观 3D 半剖与微观载流子洛伦兹偏转同屏联动</div>
+  </header>
+
+  <div class="hud-actions">
+    <button id="btn-demo" class="action-btn" type="button">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M4.5 3.2L12.5 8L4.5 12.8V3.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+      <span id="btn-demo-text">自动演示</span>
+    </button>
+    <button id="btn-record" class="action-btn" type="button">
+      <span class="rec-dot"></span>
+      <span id="btn-record-text">录制演示视频</span>
+    </button>
+  </div>
+
+  <!-- Left Dynamic |B| Colorbar -->
+  <aside class="colorbar-panel" aria-label="Magnetic Field Colorbar">
+    <div class="cbar-title mono">FIELD |B|</div>
+    <div class="cbar-body">
+      <div class="cbar-bar">
+        <div id="cbar-cursor" class="cbar-cursor" style="top: 25%;"></div>
+      </div>
+      <div class="cbar-ticks mono">
+        <div id="b-tick-max" style="color:var(--amber);font-weight:600;">16.0</div>
+        <div id="b-tick-75">12.0</div>
+        <div id="b-tick-50">8.0</div>
+        <div id="b-tick-25">4.0</div>
+        <div style="color:var(--cyan);font-weight:600;">0.0</div>
+      </div>
+    </div>
+    <div class="cbar-unit mono">UNIT: mT</div>
+  </aside>
+
+  <!-- Bottom Multi-Viewport: Micro Carriers + B-x Curve -->
+  <div class="bottom-dock">
+    <div class="sci-card micro-card">
+      <div class="sci-head mono">
+        <span>MICRO CARRIER · HALL WAFER</span>
+        <span id="micro-badge" style="color:var(--cyan);">N-TYPE (e⁻)</span>
+      </div>
+      <canvas id="micro-canvas" class="sci-canvas" width="256" height="126"></canvas>
+    </div>
+
+    <div class="sci-card bx-card">
+      <div class="sci-head mono">
+        <span>AXIAL DISTRIBUTION · B(x) CURVE</span>
+        <span id="bx-badge" style="color:var(--gold);">x = 0.0 cm</span>
+      </div>
+      <canvas id="bx-canvas" class="sci-canvas" width="480" height="126"></canvas>
+    </div>
+  </div>
+
+  <!-- Right Control Panel -->
+  <aside id="ctrl-panel" class="ctrl-panel">
+    <div id="ctrl-head" class="ctrl-head">
+      <span class="ctrl-head-title mono">HALL MAGNETOMETER</span>
+      <svg class="ctrl-toggle-icon" width="14" height="14" viewBox="0 0 16 16" fill="none">
+        <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+      </svg>
+    </div>
+    <div class="ctrl-body">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-label mono">MAGNETIC FIELD B</div>
+          <div id="kpi-b" class="kpi-val mono" style="color:var(--gold);">+8.42 mT</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label mono">HALL VOLTAGE U_H</div>
+          <div id="kpi-uh" class="kpi-val mono" style="color:var(--cyan);">-1.01 mV</div>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>探头位置 x</span>
+          <span id="disp-x" class="slider-val mono">0.0 cm</span>
+        </div>
+        <input id="slider-x" type="range" min="-15" max="15" step="0.2" value="0" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>励磁电流 I_M</span>
+          <span id="disp-im" class="slider-val mono" style="color:var(--amber);">1.00 A</span>
+        </div>
+        <input id="slider-im" type="range" min="0.2" max="2.0" step="0.05" value="1.0" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>霍尔工作电流 I_S</span>
+          <span id="disp-is" class="slider-val mono" style="color:var(--cyan);">5.0 mA</span>
+        </div>
+        <input id="slider-is" type="range" min="1.0" max="10.0" step="0.5" value="5.0" />
+      </div>
+
+      <div>
+        <span class="ctrl-label mono">半导体载流子类型</span>
+        <div class="seg-2">
+          <button id="btn-ntype" class="seg-btn active" type="button">N 型（电子 e⁻）</button>
+          <button id="btn-ptype" class="seg-btn" type="button">P 型（空穴 h⁺）</button>
+        </div>
+      </div>
+
+      <div>
+        <span class="ctrl-label mono">螺线管磁场方向</span>
+        <div class="seg-2">
+          <button id="btn-bpos" class="seg-btn active" type="button">正向 (+B)</button>
+          <button id="btn-bneg" class="seg-btn" type="button">反向 (−B)</button>
+        </div>
+      </div>
+
+      <label class="switch-row">
+        <span>螺线管半剖视图（透视磁感线）</span>
+        <input id="chk-cutaway" type="checkbox" checked />
+      </label>
+    </div>
+  </aside>
+
+  <div id="subtitle-bar" class="subtitle-bar"></div>
+
+  <div id="offline-banner">
+    <div>
+      <h2 style="margin-bottom:8px;">需要网络连接以加载 Three.js 渲染引擎</h2>
+      <p style="color:#9AA5B4;font-size:13px;">请确认网络畅通后刷新页面。</p>
+    </div>
+  </div>
+
+  <script>
+    if (typeof THREE === 'undefined') {
+      document.getElementById('offline-banner').style.display = 'flex';
+      throw new Error('Three.js failed to load');
+    }
+
+    // ==================== PHYSICS MODEL (FINITE SOLENOID + HALL EFFECT) ====================
+    // Solenoid physical params: Length L = 16 cm, Radius R = 2.6 cm, turns density n = 7000 m^-1
+    // Hall sensitivity K_H = 24.0 mV / (mA * T) => U_H(mV) = sign * K_H * I_S(mA) * B(T)
+    const SOL_L_CM = 16.0;
+    const SOL_R_CM = 2.6;
+    const MU0_N_PER_A_MT = 8.80; // mT per Ampere for infinite solenoid (finite center ~ 8.38 mT/A)
+    const KH_SENS = 24.0; // mV / (mA * T)
+
+    const state = {
+      xCm: 0.0,         // -15 .. +15 cm
+      iM: 1.0,          // 0.2 .. 2.0 A
+      iS: 5.0,          // 1.0 .. 10.0 mA
+      carrier: 'N',     // 'N' (electron, cyan) | 'P' (hole, amber)
+      polarity: 1,      // +1 | -1
+      cutaway: true,
+      B_mT: 0,
+      U_H_mV: 0,
+      demoRunning: false,
+      demoTime: 0,
+      recording: false,
+      subtitle: ''
+    };
+
+    function calcAxialB_mT(xCm, iM = state.iM, pol = state.polarity) {
+      const halfL = SOL_L_CM * 0.5;
+      const u1 = (xCm + halfL) / Math.hypot(xCm + halfL, SOL_R_CM);
+      const u2 = (xCm - halfL) / Math.hypot(xCm - halfL, SOL_R_CM);
+      return pol * 0.5 * MU0_N_PER_A_MT * iM * (u1 - u2);
+    }
+
+    function updatePhysicsValues() {
+      state.B_mT = calcAxialB_mT(state.xCm);
+      // N-type (q = -e) yields negative U_H for +I_S, +B; P-type (q = +e) yields positive U_H
+      const qSign = state.carrier === 'N' ? -1 : 1;
+      state.U_H_mV = qSign * KH_SENS * state.iS * (state.B_mT * 1e-3);
+    }
+
+    // Unified scientific colormap
+    function sampleColor(u) {
+      u = Math.max(0, Math.min(1, u));
+      const stops = [
+        [0.00,  13,  33,  61],
+        [0.34,  30, 114, 152],
+        [0.58,  56, 189, 248],
+        [0.82, 226, 194, 117],
+        [1.00, 245, 158,  11]
+      ];
+      for (let i = 0; i < stops.length - 1; i++) {
+        const [t0, r0, g0, b0] = stops[i];
+        const [t1, r1, g1, b1] = stops[i + 1];
+        if (u >= t0 && u <= t1) {
+          const f = (u - t0) / (t1 - t0);
+          return [
+            Math.round(r0 + (r1 - r0) * f),
+            Math.round(g0 + (g1 - g0) * f),
+            Math.round(b0 + (b1 - b0) * f)
+          ];
+        }
+      }
+      return [245, 158, 11];
+    }
+
+    // ==================== THREE.JS SCENE SETUP ====================
+    const mount = document.getElementById('webgl-mount');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07090D);
+    scene.fog = new THREE.FogExp2(0x07090D, 0.02);
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 140);
+    camera.position.set(1.2, 5.2, 11.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    mount.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.autoRotate = false; // STRICTLY LOCKED OFF
+    controls.target.set(0, 1.35, 0);
+    controls.minDistance = 5.5;
+    controls.maxDistance = 24;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // Lighting
+    scene.add(new THREE.HemisphereLight(0xC2D1E5, 0x0E121A, 0.55));
+    const keyLight = new THREE.DirectionalLight(0xFFF6EA, 1.45);
+    keyLight.position.set(7, 13, 9);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.left = -10; keyLight.shadow.camera.right = 10;
+    keyLight.shadow.camera.top = 10; keyLight.shadow.camera.bottom = -10;
+    scene.add(keyLight);
+
+    const rimCyan = new THREE.DirectionalLight(0x38BDF8, 0.55);
+    rimCyan.position.set(-9, 6, -7);
+    scene.add(rimCyan);
+
+    const warmFill = new THREE.PointLight(0xE2C275, 0.55, 18);
+    warmFill.position.set(4, 4, 4);
+    scene.add(warmFill);
+
+    // ==================== PROCEDURAL TEXTURES ====================
+    function makeBrushedTex(baseHex = '#2E3540') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = baseHex;
+      g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2200; i++) {
+        const y = Math.random() * 512;
+        const a = 0.02 + Math.random() * 0.05;
+        g.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+        g.fillRect(0, y, 512, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeCoilWindingTex() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#B87C4C';
+      g.fillRect(0, 0, 512, 512);
+      for (let x = 0; x < 512; x += 6) {
+        const grad = g.createLinearGradient(x, 0, x + 6, 0);
+        grad.addColorStop(0, '#784723');
+        grad.addColorStop(0.45, '#E2C275');
+        grad.addColorStop(0.75, '#C78A52');
+        grad.addColorStop(1, '#5C3316');
+        g.fillStyle = grad;
+        g.fillRect(x, 0, 6, 512);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function makeRailRulerTex() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 64;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 1024, 64);
+      g.strokeStyle = 'rgba(226,232,240,0.6)';
+      g.fillStyle = 'rgba(226,232,240,0.78)';
+      g.font = '600 17px Consolas, monospace';
+      g.textAlign = 'center';
+      for (let mm = -150; mm <= 150; mm += 5) {
+        const x = 32 + ((mm + 150) / 300) * 960;
+        const maj = mm % 50 === 0;
+        const mid = mm % 10 === 0;
+        g.lineWidth = maj ? 2 : 1;
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, maj ? 24 : mid ? 15 : 8); g.stroke();
+        if (maj) g.fillText(`${mm > 0 ? '+' : ''}${mm / 10}`, x, 48);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function makeFloorTex() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const g = c.getContext('2d');
+      const rad = g.createRadialGradient(512, 512, 50, 512, 512, 512);
+      rad.addColorStop(0, '#121822'); rad.addColorStop(0.55, '#0A0D13'); rad.addColorStop(1, '#07090D');
+      g.fillStyle = rad; g.fillRect(0, 0, 1024, 1024);
+      g.strokeStyle = 'rgba(148,163,184,0.075)';
+      for (let i = 0; i <= 1024; i += 32) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(1024, i); g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    // Lab Floor
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(50, 50),
+      new THREE.MeshStandardMaterial({ map: makeFloorTex(), roughness: 0.9, metalness: 0.1 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.35;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // ==================== 3D OPTICAL RAIL BENCH BASE ====================
+    const gunmetalMat = new THREE.MeshStandardMaterial({
+      color: 0x363E4B, map: makeBrushedTex(), metalness: 0.84, roughness: 0.32
+    });
+    const darkAnodizedMat = new THREE.MeshStandardMaterial({ color: 0x1A2029, metalness: 0.72, roughness: 0.42 });
+    const titaniumMat = new THREE.MeshStandardMaterial({ color: 0x9CA6B4, metalness: 0.9, roughness: 0.22 });
+    const copperMat = new THREE.MeshStandardMaterial({
+      map: makeCoilWindingTex(), metalness: 0.84, roughness: 0.28, side: THREE.DoubleSide
+    });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xE2C275, metalness: 0.88, roughness: 0.24 });
+
+    const BENCH_LEN = 12.6; // represents -15..+15 cm mapped over 10.8 units (0.36 unit/cm)
+    const CM_TO_WORLD = 0.34;
+    const AXIS_Y = 1.95;
+
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(BENCH_LEN, 0.44, 3.8), gunmetalMat);
+    bench.position.y = -0.10;
+    bench.castShadow = true; bench.receiveShadow = true;
+    scene.add(bench);
+
+    // Twin precision steel guide rails
+    [-0.95, 0.95].forEach(zPos => {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, BENCH_LEN - 0.8, 16), titaniumMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(0, 0.24, zPos);
+      scene.add(rail);
+    });
+
+    // Front Millimeter Ruler
+    const rulerPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(30 * CM_TO_WORLD, 0.38),
+      new THREE.MeshBasicMaterial({ map: makeRailRulerTex(), transparent: true })
+    );
+    rulerPlane.rotation.x = -Math.PI / 2;
+    rulerPlane.position.set(0, 0.13, 1.52);
+    scene.add(rulerPlane);
+
+    // 4 Corner Titanium Hex Screws
+    [[-5.85, -1.55], [5.85, -1.55], [-5.85, 1.55], [5.85, 1.55]].forEach(([x, z]) => {
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 6), titaniumMat);
+      head.position.set(x, 0.14, z);
+      scene.add(head);
+    });
+
+    // Excitation Binding Posts
+    function addPost(x, z, mat) {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.12, 20), darkAnodizedMat);
+      base.position.y = 0.06;
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.22, 16), mat);
+      nut.position.y = 0.22;
+      g.add(base, nut);
+      g.position.set(x, 0.12, z);
+      scene.add(g);
+    }
+    addPost(-4.8, -1.45, brassMat);
+    addPost(-4.1, -1.45, new THREE.MeshStandardMaterial({ color: 0x38BDF8, metalness: 0.7, roughness: 0.28 }));
+
+    // ==================== PRECISION COPPER SOLENOID WITH HALF-SECTION CUTAWAY ====================
+    const SOL_LEN_W = SOL_L_CM * CM_TO_WORLD; // 5.44
+    const SOL_R_OUT = 1.18;
+    const SOL_R_IN = 0.86;
+
+    const solenoidGroup = new THREE.Group();
+    solenoidGroup.position.set(0, AXIS_Y, 0);
+    scene.add(solenoidGroup);
+
+    // Supporting cradles on bench
+    [-SOL_LEN_W * 0.42, SOL_LEN_W * 0.42].forEach(xPos => {
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.32, AXIS_Y - SOL_R_OUT + 0.18, 2.2), darkAnodizedMat);
+      stand.position.set(xPos, (AXIS_Y - SOL_R_OUT + 0.18) * 0.5 + 0.1, 0);
+      stand.castShadow = true;
+      scene.add(stand);
+    });
+
+    // Full Solenoid vs Half-Cutaway Solenoid sub-groups
+    const solFull = new THREE.Group();
+    const solHalf = new THREE.Group();
+    solenoidGroup.add(solFull, solHalf);
+
+    function buildSolenoidShell(targetGroup, thetaLength) {
+      // After rotation.z = PI/2, z_world = R * cos(theta). Keeping z_world <= 0 (back half open toward +Z camera)
+      // requires theta in [PI/2, 3*PI/2], with cut edges at y = +/-R, z = 0.
+      const isHalf = thetaLength < Math.PI * 1.9;
+      const startAngle = isHalf ? Math.PI * 0.5 : 0;
+      // Outer copper winding shell
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(SOL_R_OUT, SOL_R_OUT, SOL_LEN_W, 48, 1, true, startAngle, thetaLength),
+        copperMat
+      );
+      outer.rotation.z = Math.PI / 2;
+      outer.castShadow = true;
+      targetGroup.add(outer);
+
+      // Inner dark anodized bobbin bore
+      const inner = new THREE.Mesh(
+        new THREE.CylinderGeometry(SOL_R_IN, SOL_R_IN, SOL_LEN_W + 0.08, 48, 1, true, startAngle, thetaLength),
+        new THREE.MeshStandardMaterial({ color: 0x161B24, metalness: 0.65, roughness: 0.45, side: THREE.DoubleSide })
+      );
+      inner.rotation.z = Math.PI / 2;
+      targetGroup.add(inner);
+
+      // End flanges (champagne brass rings accurately aligned to back half z <= 0)
+      [-SOL_LEN_W * 0.5, SOL_LEN_W * 0.5].forEach(xEnd => {
+        const ringStart = isHalf ? (xEnd > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) : 0;
+        const ringGeo = new THREE.RingGeometry(SOL_R_IN, SOL_R_OUT + 0.12, 48, 1, ringStart, thetaLength);
+        const flange = new THREE.Mesh(ringGeo, brassMat);
+        flange.rotation.y = xEnd > 0 ? Math.PI / 2 : -Math.PI / 2;
+        flange.position.x = xEnd;
+        flange.material.side = THREE.DoubleSide;
+        targetGroup.add(flange);
+      });
+
+      // Cutaway cross-section face walls at y = +/-(R_in + wallH/2), z = 0
+      if (isHalf) {
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xD4A662, metalness: 0.85, roughness: 0.3 });
+        const wallH = SOL_R_OUT - SOL_R_IN;
+        const topCut = new THREE.Mesh(new THREE.BoxGeometry(SOL_LEN_W, wallH, 0.04), wallMat);
+        topCut.position.set(0, SOL_R_IN + wallH * 0.5, 0);
+        const botCut = new THREE.Mesh(new THREE.BoxGeometry(SOL_LEN_W, wallH, 0.04), wallMat);
+        botCut.position.set(0, -(SOL_R_IN + wallH * 0.5), 0);
+        targetGroup.add(topCut, botCut);
+      }
+    }
+    buildSolenoidShell(solFull, Math.PI * 2);
+    buildSolenoidShell(solHalf, Math.PI);
+
+    // ==================== GLOWING AXIAL MAGNETIC FIELD LINES ====================
+    const fieldLineGroup = new THREE.Group();
+    fieldLineGroup.position.set(0, AXIS_Y, 0);
+    scene.add(fieldLineGroup);
+
+    const fieldLinesData = [];
+    const offsets = [
+      [0, 0], [0, 0.32], [0, -0.32], [0.32, 0], [-0.32, 0],
+      [0.24, 0.24], [-0.24, 0.24], [0.24, -0.24], [-0.24, -0.24],
+      [0, 0.56], [0, -0.56]
+    ];
+
+    const SEGMENTS = 72;
+    offsets.forEach(([oz, oy]) => {
+      const positions = new Float32Array((SEGMENTS + 1) * 3);
+      const colors = new Float32Array((SEGMENTS + 1) * 3);
+      const rad0 = Math.hypot(oz, oy);
+      for (let s = 0; s <= SEGMENTS; s++) {
+        const xCm = -13.5 + (s / SEGMENTS) * 27.0;
+        const wx = xCm * CM_TO_WORLD;
+        // Flare smoothly outside solenoid ends to show fringing/edge effect
+        const edgeDist = Math.max(0, Math.abs(xCm) - SOL_L_CM * 0.45);
+        const flare = 1.0 + Math.pow(edgeDist / 4.2, 1.85) * (0.45 + rad0 * 1.1);
+        positions[s * 3] = wx;
+        positions[s * 3 + 1] = oy * flare;
+        positions[s * 3 + 2] = oz * flare;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const line = new THREE.Line(
+        geo,
+        new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9 })
+      );
+      fieldLineGroup.add(line);
+      fieldLinesData.push({ geo, positions, colors });
+    });
+
+    // Flowing magnetic flux pulse particles along solenoid bore
+    const FLUX_P = 120;
+    const fluxPos = new Float32Array(FLUX_P * 3);
+    const fluxCol = new Float32Array(FLUX_P * 3);
+    const fluxMeta = [];
+    for (let i = 0; i < FLUX_P; i++) {
+      fluxMeta.push({
+        lineIdx: i % fieldLinesData.length,
+        u: Math.random()
+      });
+    }
+    const fluxGeo = new THREE.BufferGeometry();
+    fluxGeo.setAttribute('position', new THREE.BufferAttribute(fluxPos, 3));
+    fluxGeo.setAttribute('color', new THREE.BufferAttribute(fluxCol, 3));
+    const fluxPoints = new THREE.Points(
+      fluxGeo,
+      new THREE.PointsMaterial({
+        size: 0.085, vertexColors: true, transparent: true, opacity: 0.9,
+        depthWrite: false, blending: THREE.AdditiveBlending
+      })
+    );
+    fieldLineGroup.add(fluxPoints);
+
+    function refreshFieldLineColors() {
+      const bScaleMax = 16.8; // max mT at 2.0A
+      fieldLinesData.forEach(({ geo, positions, colors }) => {
+        for (let s = 0; s <= SEGMENTS; s++) {
+          const xCm = positions[s * 3] / CM_TO_WORLD;
+          const bMag = Math.abs(calcAxialB_mT(xCm));
+          const norm = Math.pow(Math.min(1, bMag / bScaleMax), 0.78);
+          const [r, g, b] = sampleColor(norm);
+          colors[s * 3] = r / 255;
+          colors[s * 3 + 1] = g / 255;
+          colors[s * 3 + 2] = b / 255;
+        }
+        geo.attributes.color.needsUpdate = true;
+      });
+    }
+
+    function updateFluxParticles(dt) {
+      const bScaleMax = 16.8;
+      const dir = state.polarity;
+      const spd = (0.14 + state.iM * 0.16) * dir;
+      for (let i = 0; i < FLUX_P; i++) {
+        const m = fluxMeta[i];
+        m.u = (m.u + dt * spd + 1) % 1;
+        const ld = fieldLinesData[m.lineIdx];
+        const fIdx = m.u * SEGMENTS;
+        const i0 = Math.min(SEGMENTS - 1, Math.floor(fIdx));
+        const frac = fIdx - i0;
+        const px = ld.positions[i0 * 3] * (1 - frac) + ld.positions[(i0 + 1) * 3] * frac;
+        const py = ld.positions[i0 * 3 + 1] * (1 - frac) + ld.positions[(i0 + 1) * 3 + 1] * frac;
+        const pz = ld.positions[i0 * 3 + 2] * (1 - frac) + ld.positions[(i0 + 1) * 3 + 2] * frac;
+        fluxPos[i * 3] = px; fluxPos[i * 3 + 1] = py; fluxPos[i * 3 + 2] = pz;
+
+        const bMag = Math.abs(calcAxialB_mT(px / CM_TO_WORLD));
+        const [r, g, b] = sampleColor(Math.min(1, bMag / bScaleMax));
+        fluxCol[i * 3] = Math.min(1, r / 255 + 0.25);
+        fluxCol[i * 3 + 1] = Math.min(1, g / 255 + 0.25);
+        fluxCol[i * 3 + 2] = Math.min(1, b / 255 + 0.25);
+      }
+      fluxGeo.attributes.position.needsUpdate = true;
+      fluxGeo.attributes.color.needsUpdate = true;
+    }
+
+    // ==================== SLIDING HALL PROBE ROD ASSEMBLY ====================
+    const probeAssembly = new THREE.Group();
+    scene.add(probeAssembly);
+
+    // Rail carriage block positioned behind/right of probe tip so it never collides with solenoid
+    const carriageXOffset = 5.4;
+    const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 2.35), darkAnodizedMat);
+    carriage.position.set(carriageXOffset, 0.34, 0);
+    carriage.castShadow = true;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, AXIS_Y - 0.3, 16), titaniumMat);
+    pillar.position.set(carriageXOffset, 0.34 + (AXIS_Y - 0.3) * 0.5, 0);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.32, 20), brassMat);
+    collar.rotation.z = Math.PI / 2;
+    collar.position.set(carriageXOffset, AXIS_Y, 0);
+    const probeRod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, carriageXOffset, 16), titaniumMat);
+    probeRod.rotation.z = Math.PI / 2;
+    probeRod.position.set(carriageXOffset * 0.5, AXIS_Y, 0);
+
+    // Hall semiconductor wafer sensor tip at local x = 0:
+    // Broad wafer plane MUST be perpendicular to axial magnetic field B_x (thin along X, broad in Y-Z)!
+    const sensorTipMat = new THREE.MeshStandardMaterial({
+      color: 0x38BDF8, emissive: 0x164E63, emissiveIntensity: 0.7, metalness: 0.4, roughness: 0.25
+    });
+    const sensorTip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.26), sensorTipMat);
+    sensorTip.position.set(0, AXIS_Y, 0);
+
+    // Glowing indicator ring at exact measurement plane
+    const tipRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.24, 28),
+      new THREE.MeshBasicMaterial({ color: 0xE2C275, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    tipRing.rotation.y = Math.PI / 2;
+    tipRing.position.set(0, AXIS_Y, 0);
+
+    probeAssembly.add(carriage, pillar, collar, probeRod, sensorTip, tipRing);
+
+    // ==================== 2D MICROSCOPIC CARRIER SIMULATION ====================
+    const microCanvas = document.getElementById('micro-canvas');
+    const microCtx = microCanvas.getContext('2d');
+    const carriers = [];
+    for (let i = 0; i < 34; i++) {
+      carriers.push({
+        x: Math.random() * 256,
+        y: 26 + Math.random() * 74,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function drawMicroCarriers(dt) {
+      const W = microCanvas.width, H = microCanvas.height;
+      microCtx.fillStyle = '#080C12';
+      microCtx.fillRect(0, 0, W, H);
+
+      // Semiconductor Hall wafer rectangle
+      const rx = 20, ry = 22, rw = W - 40, rh = H - 44;
+      microCtx.fillStyle = 'rgba(22, 30, 44, 0.72)';
+      microCtx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      microCtx.lineWidth = 1;
+      microCtx.fillRect(rx, ry, rw, rh);
+      microCtx.strokeRect(rx, ry, rw, rh);
+
+      // Magnetic field symbol (dot = out of page +B, cross = into page -B)
+      microCtx.strokeStyle = 'rgba(226, 194, 117, 0.26)';
+      microCtx.fillStyle = 'rgba(226, 194, 117, 0.35)';
+      for (let gx = 54; gx <= W - 54; gx += 48) {
+        for (let gy = 46; gy <= H - 42; gy += 36) {
+          microCtx.beginPath();
+          microCtx.arc(gx, gy, 5, 0, Math.PI * 2);
+          microCtx.stroke();
+          if (state.polarity > 0) {
+            microCtx.beginPath(); microCtx.arc(gx, gy, 1.8, 0, Math.PI * 2); microCtx.fill();
+          } else {
+            microCtx.beginPath();
+            microCtx.moveTo(gx - 3, gy - 3); microCtx.lineTo(gx + 3, gy + 3);
+            microCtx.moveTo(gx + 3, gy - 3); microCtx.lineTo(gx - 3, gy + 3);
+            microCtx.stroke();
+          }
+        }
+      }
+
+      // Carrier drift & Lorentz deflection
+      const isN = state.carrier === 'N';
+      const driftDir = isN ? -1 : 1; // Current I_S flows left->right; electrons drift right->left
+      const bNorm = Math.max(-1, Math.min(1, state.B_mT / 14.0));
+      // Deflection vertical direction: F = q(v x B)
+      // For +I_S (right): both e- (v left, q<0) and h+ (v right, q>0) deflect to the SAME side!
+      // Therefore top/bottom accumulated charge SIGN flips between N-type and P-type!
+      const deflectDir = Math.sign(bNorm) || 1;
+      const deflectStrength = Math.abs(bNorm) * (0.45 + state.iS / 15.0);
+      const speedPx = (35 + state.iS * 7.5) * driftDir;
+
+      const color = isN ? '#38BDF8' : '#F59E0B';
+      microCtx.fillStyle = color;
+
+      carriers.forEach(c => {
+        c.x += speedPx * dt;
+        if (c.x < rx + 4) { c.x = rx + rw - 4; c.y = ry + 14 + Math.random() * (rh - 28); }
+        if (c.x > rx + rw - 4) { c.x = rx + 4; c.y = ry + 14 + Math.random() * (rh - 28); }
+
+        // Smooth curved deflection toward edge
+        const prog = isN ? (rx + rw - c.x) / rw : (c.x - rx) / rw;
+        const targetOffset = deflectDir * deflectStrength * 24 * Math.sin(Math.min(1, prog * 1.4) * Math.PI * 0.5);
+        const drawY = Math.max(ry + 6, Math.min(ry + rh - 6, c.y + targetOffset));
+
+        microCtx.beginPath();
+        microCtx.arc(c.x, drawY, 3.0, 0, Math.PI * 2);
+        microCtx.fill();
+      });
+
+      // Accumulated surface charges (+ / -) on top & bottom edges of wafer
+      const accumAlpha = Math.min(0.95, Math.abs(bNorm) * 1.15);
+      if (accumAlpha > 0.06) {
+        const accumTop = deflectDir < 0; // deflecting upward means carrier accumulates on top
+        const carrierSign = isN ? '−' : '+';
+        const oppSign = isN ? '+' : '−';
+        const topSym = accumTop ? carrierSign : oppSign;
+        const botSym = accumTop ? oppSign : carrierSign;
+        const topCol = topSym === '+' ? `rgba(245,158,11,${accumAlpha})` : `rgba(56,189,248,${accumAlpha})`;
+        const botCol = botSym === '+' ? `rgba(245,158,11,${accumAlpha})` : `rgba(56,189,248,${accumAlpha})`;
+
+        microCtx.font = 'bold 12px Consolas, monospace';
+        microCtx.textAlign = 'center';
+        for (let sx = rx + 26; sx <= rx + rw - 26; sx += 34) {
+          microCtx.fillStyle = topCol;
+          microCtx.fillText(topSym, sx, ry - 6);
+          microCtx.fillStyle = botCol;
+          microCtx.fillText(botSym, sx, ry + rh + 14);
+        }
+
+        // Draw internal Hall electric field E_H equilibrium arrow (+ edge -> - edge)
+        const ehFromTop = (topSym === '+');
+        const ax = W - 28;
+        const ay1 = ehFromTop ? ry + 14 : ry + rh - 14;
+        const ay2 = ehFromTop ? ry + rh - 14 : ry + 14;
+        const dirY = ehFromTop ? 1 : -1;
+        microCtx.strokeStyle = `rgba(226, 194, 117, ${Math.min(0.85, accumAlpha)})`;
+        microCtx.lineWidth = 1.4;
+        microCtx.beginPath(); microCtx.moveTo(ax, ay1); microCtx.lineTo(ax, ay2); microCtx.stroke();
+        microCtx.beginPath();
+        microCtx.moveTo(ax, ay2);
+        microCtx.lineTo(ax - 3.5, ay2 - dirY * 5);
+        microCtx.lineTo(ax + 3.5, ay2 - dirY * 5);
+        microCtx.closePath();
+        microCtx.fillStyle = `rgba(226, 194, 117, ${Math.min(0.85, accumAlpha)})`;
+        microCtx.fill();
+        microCtx.font = '600 9px Consolas, monospace';
+        microCtx.fillText('E_H', ax - 13, ry + rh * 0.5 + 3);
+        microCtx.textAlign = 'left';
+      }
+
+      // Labels for I_S and V1/V2 terminals (zero overlap with accumulated edge charges)
+      microCtx.fillStyle = 'rgba(243,245,248,0.72)';
+      microCtx.font = '600 9.5px Consolas, monospace';
+      microCtx.fillText('I_S →', 3, ry + rh * 0.5 + 3);
+      microCtx.fillStyle = 'rgba(154,165,180,0.72)';
+      microCtx.fillText('V₂', 4, ry - 6);
+      microCtx.fillText('V₁', 4, ry + rh + 13);
+      microCtx.fillStyle = state.U_H_mV >= 0 ? '#F59E0B' : '#38BDF8';
+      microCtx.textAlign = 'right';
+      microCtx.fillText(`${state.U_H_mV >= 0 ? '+' : ''}${state.U_H_mV.toFixed(2)}mV`, W - 4, ry + rh + 13);
+      microCtx.textAlign = 'left';
+    }
+
+    // ==================== 2D SCIENTIFIC SIGNED B(x) DISTRIBUTION CURVE ====================
+    const bxCanvas = document.getElementById('bx-canvas');
+    const bxCtx = bxCanvas.getContext('2d');
+
+    function drawBxCurve() {
+      const W = bxCanvas.width, H = bxCanvas.height;
+      bxCtx.fillStyle = '#080C12';
+      bxCtx.fillRect(0, 0, W, H);
+
+      const padL = 46, padR = 14, padT = 12, padB = 20;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      const bMaxPlot = Math.max(10, Math.ceil(MU0_N_PER_A_MT * state.iM * 1.15));
+
+      const mapX = xCm => padL + ((xCm + 15) / 30) * pw;
+      // Bipolar signed vertical scale [-bMaxPlot, +bMaxPlot] so reversing B visibly flips curve!
+      const mapY = bVal => padT + ph * 0.5 - (bVal / bMaxPlot) * (ph * 0.48);
+      const yZero = mapY(0);
+
+      // Solenoid span shaded region (-8cm .. +8cm)
+      const sx1 = mapX(-SOL_L_CM * 0.5), sx2 = mapX(SOL_L_CM * 0.5);
+      bxCtx.fillStyle = 'rgba(226, 194, 117, 0.06)';
+      bxCtx.fillRect(sx1, padT, sx2 - sx1, ph);
+
+      // Scientific grid
+      bxCtx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+      bxCtx.lineWidth = 1;
+      [bMaxPlot, bMaxPlot * 0.5, -bMaxPlot * 0.5, -bMaxPlot].forEach(bv => {
+        const y = mapY(bv);
+        bxCtx.beginPath(); bxCtx.moveTo(padL, y); bxCtx.lineTo(padL + pw, y); bxCtx.stroke();
+      });
+      for (let x = -15; x <= 15; x += 5) {
+        const gx = mapX(x);
+        bxCtx.beginPath(); bxCtx.moveTo(gx, padT); bxCtx.lineTo(gx, padT + ph); bxCtx.stroke();
+      }
+      // Crisp Zero Baseline (B = 0 mT)
+      bxCtx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      bxCtx.beginPath(); bxCtx.moveTo(padL, yZero); bxCtx.lineTo(padL + pw, yZero); bxCtx.stroke();
+
+      const curveColor = state.polarity > 0 ? '#E2C275' : '#38BDF8';
+      const fillColor = state.polarity > 0 ? 'rgba(226, 194, 117, 0.22)' : 'rgba(56, 189, 248, 0.22)';
+
+      // Signed curve fill toward yZero
+      bxCtx.beginPath();
+      bxCtx.moveTo(mapX(-15), yZero);
+      for (let i = 0; i <= 120; i++) {
+        const xCm = -15 + (i / 120) * 30;
+        bxCtx.lineTo(mapX(xCm), mapY(calcAxialB_mT(xCm)));
+      }
+      bxCtx.lineTo(mapX(15), yZero);
+      bxCtx.closePath();
+      bxCtx.fillStyle = fillColor;
+      bxCtx.fill();
+
+      // Main crisp signed B(x) line
+      bxCtx.beginPath();
+      for (let i = 0; i <= 120; i++) {
+        const xCm = -15 + (i / 120) * 30;
+        const y = mapY(calcAxialB_mT(xCm));
+        if (i === 0) bxCtx.moveTo(mapX(xCm), y); else bxCtx.lineTo(mapX(xCm), y);
+      }
+      bxCtx.strokeStyle = curveColor;
+      bxCtx.lineWidth = 1.9;
+      bxCtx.stroke();
+
+      // Live Probe Crosshair
+      const px = mapX(state.xCm);
+      const py = mapY(state.B_mT);
+      bxCtx.strokeStyle = 'rgba(243, 245, 248, 0.55)';
+      bxCtx.setLineDash([3, 3]);
+      bxCtx.lineWidth = 1;
+      bxCtx.beginPath(); bxCtx.moveTo(px, padT); bxCtx.lineTo(px, padT + ph); bxCtx.stroke();
+      bxCtx.beginPath(); bxCtx.moveTo(padL, py); bxCtx.lineTo(padL + pw, py); bxCtx.stroke();
+      bxCtx.setLineDash([]);
+
+      bxCtx.beginPath(); bxCtx.arc(px, py, 4.2, 0, Math.PI * 2);
+      bxCtx.fillStyle = state.polarity > 0 ? '#F59E0B' : '#38BDF8'; bxCtx.fill();
+      bxCtx.strokeStyle = '#FFFFFF'; bxCtx.lineWidth = 1.4; bxCtx.stroke();
+
+      // Axis labels
+      bxCtx.fillStyle = '#7E8A9B';
+      bxCtx.font = '9.5px Consolas, monospace';
+      bxCtx.textAlign = 'right';
+      bxCtx.fillText(`+${bMaxPlot}`, padL - 5, padT + 7);
+      bxCtx.fillText('0 mT', padL - 5, yZero + 3);
+      bxCtx.fillText(`-${bMaxPlot}`, padL - 5, padT + ph + 2);
+      bxCtx.textAlign = 'center';
+      [-15, -8, 0, 8, 15].forEach(x => {
+        bxCtx.fillText(`${x}`, mapX(x), H - 5);
+      });
+      bxCtx.fillStyle = 'rgba(226,194,117,0.72)';
+      bxCtx.fillText('螺线管均匀区', mapX(0), padT + 9);
+      bxCtx.textAlign = 'left';
+    }
+
+    // ==================== UI SYNC & BINDINGS ====================
+    const kpiB = document.getElementById('kpi-b');
+    const kpiUH = document.getElementById('kpi-uh');
+    const dispX = document.getElementById('disp-x');
+    const dispIm = document.getElementById('disp-im');
+    const dispIs = document.getElementById('disp-is');
+    const sliderX = document.getElementById('slider-x');
+    const sliderIm = document.getElementById('slider-im');
+    const sliderIs = document.getElementById('slider-is');
+    const cbarCursor = document.getElementById('cbar-cursor');
+    const microBadge = document.getElementById('micro-badge');
+    const bxBadge = document.getElementById('bx-badge');
+    const btnN = document.getElementById('btn-ntype');
+    const btnP = document.getElementById('btn-ptype');
+    const btnBPos = document.getElementById('btn-bpos');
+    const btnBNeg = document.getElementById('btn-bneg');
+    const chkCutaway = document.getElementById('chk-cutaway');
+    const subtitleEl = document.getElementById('subtitle-bar');
+
+    function syncUI() {
+      updatePhysicsValues();
+      probeAssembly.position.x = state.xCm * CM_TO_WORLD;
+      solFull.visible = !state.cutaway;
+      solHalf.visible = state.cutaway;
+
+      kpiB.textContent = `${state.B_mT >= 0 ? '+' : ''}${state.B_mT.toFixed(2)} mT`;
+      kpiUH.textContent = `${state.U_H_mV >= 0 ? '+' : ''}${state.U_H_mV.toFixed(2)} mV`;
+      kpiUH.style.color = state.U_H_mV >= 0 ? '#F59E0B' : '#38BDF8';
+
+      dispX.textContent = `${state.xCm >= 0 ? '+' : ''}${state.xCm.toFixed(1)} cm`;
+      dispIm.textContent = `${state.iM.toFixed(2)} A`;
+      dispIs.textContent = `${state.iS.toFixed(1)} mA`;
+      bxBadge.textContent = `x = ${state.xCm >= 0 ? '+' : ''}${state.xCm.toFixed(1)} cm · |B| = ${Math.abs(state.B_mT).toFixed(2)} mT`;
+
+      const isN = state.carrier === 'N';
+      microBadge.textContent = isN ? 'N-TYPE (e⁻)' : 'P-TYPE (h⁺)';
+      microBadge.style.color = isN ? '#38BDF8' : '#F59E0B';
+      sensorTipMat.color.setHex(isN ? 0x38BDF8 : 0xF59E0B);
+      sensorTipMat.emissive.setHex(isN ? 0x0C4A6E : 0x78350F);
+
+      const maxScale = Math.max(8, MU0_N_PER_A_MT * state.iM);
+      document.getElementById('b-tick-max').textContent = maxScale.toFixed(1);
+      document.getElementById('b-tick-75').textContent = (maxScale * 0.75).toFixed(1);
+      document.getElementById('b-tick-50').textContent = (maxScale * 0.50).toFixed(1);
+      document.getElementById('b-tick-25').textContent = (maxScale * 0.25).toFixed(1);
+      const ratio = Math.max(0, Math.min(1, Math.abs(state.B_mT) / maxScale));
+      cbarCursor.style.top = `${Math.round((1 - ratio) * 100)}%`;
+
+      refreshFieldLineColors();
+      drawBxCurve();
+    }
+
+    document.getElementById('ctrl-head').addEventListener('click', () => {
+      document.getElementById('ctrl-panel').classList.toggle('collapsed');
+    });
+
+    function setX(v) { state.xCm = v; sliderX.value = v; syncUI(); }
+    function setIm(v) { state.iM = v; sliderIm.value = v; syncUI(); }
+    function setIs(v) { state.iS = v; sliderIs.value = v; syncUI(); }
+    function setCarrier(c) {
+      state.carrier = c;
+      btnN.classList.toggle('active', c === 'N');
+      btnP.classList.toggle('active-warm', c === 'P');
+      syncUI();
+    }
+    function setPolarity(p) {
+      state.polarity = p;
+      btnBPos.classList.toggle('active', p > 0);
+      btnBNeg.classList.toggle('active-warm', p < 0);
+      syncUI();
+    }
+    function setCutaway(flag) {
+      state.cutaway = flag;
+      chkCutaway.checked = flag;
+      syncUI();
+    }
+
+    sliderX.addEventListener('input', e => setX(parseFloat(e.target.value)));
+    sliderIm.addEventListener('input', e => setIm(parseFloat(e.target.value)));
+    sliderIs.addEventListener('input', e => setIs(parseFloat(e.target.value)));
+    btnN.addEventListener('click', () => setCarrier('N'));
+    btnP.addEventListener('click', () => setCarrier('P'));
+    btnBPos.addEventListener('click', () => setPolarity(1));
+    btnBNeg.addEventListener('click', () => setPolarity(-1));
+    chkCutaway.addEventListener('change', e => setCutaway(e.target.checked));
+
+    // ==================== 16s AUTO DEMO & HD 16:9 WEBM RECORDER ====================
+    const btnDemo = document.getElementById('btn-demo');
+    const btnDemoText = document.getElementById('btn-demo-text');
+    const btnRecord = document.getElementById('btn-record');
+    const btnRecordText = document.getElementById('btn-record-text');
+
+    function setSubtitle(text) {
+      state.subtitle = text;
+      subtitleEl.textContent = text;
+      subtitleEl.classList.toggle('visible', Boolean(text));
+    }
+
+    function startDemo(withRec = false) {
+      state.demoRunning = true;
+      state.demoTime = 0;
+      setCutaway(false);
+      setCarrier('N');
+      setPolarity(1);
+      setIm(1.4);
+      setIs(6.0);
+      setX(-14.0);
+      btnDemo.classList.add('active');
+      btnDemoText.textContent = '演示进行中…';
+      if (withRec) startRecording();
+    }
+
+    function stopDemo() {
+      state.demoRunning = false;
+      btnDemo.classList.remove('active');
+      btnDemoText.textContent = '自动演示';
+      setSubtitle('');
+      if (state.recording) stopRecording();
+    }
+
+    function stepDemo(dt) {
+      state.demoTime += dt;
+      const t = state.demoTime;
+      if (t < 4.5) {
+        setSubtitle('阶段 1/4 · 霍尔探头沿螺线管轴线扫描，实时绘制 B(x) 分布与边缘效应');
+        const x = -14.0 + (t / 4.5) * 28.0;
+        setX(Math.round(x * 5) / 5);
+      } else if (t < 8.5) {
+        setSubtitle('阶段 2/4 · 开启螺线管半剖视图，直观透视内部轴向磁感线分布');
+        if (!state.cutaway) setCutaway(true);
+        const f = (t - 4.5) / 4.0;
+        setX(Math.round((14.0 * (1 - f)) * 5) / 5);
+      } else if (t < 12.5) {
+        setSubtitle('阶段 3/4 · 切换 N 型（电子）→ P 型（空穴）半导体，观察霍尔电压 U_H 极性反转');
+        setX(0);
+        if (t > 9.6 && state.carrier !== 'P') setCarrier('P');
+      } else if (t < 16.0) {
+        setSubtitle('阶段 4/4 · 励磁磁场反向 (−B)，洛伦兹力反向导致载流子反向偏转');
+        if (t > 13.0 && state.polarity > 0) setPolarity(-1);
+        setIm(Math.round((1.4 + 0.5 * Math.sin((t - 12.5) * 1.6)) * 20) / 20);
+      } else {
+        stopDemo();
+      }
+    }
+
+    // Strict 16:9 (1280x720) HD Composite Recorder (3D + Colorbar + Micro Wafer + B-x Chart + Right HUD + Subtitles)
+    const recCanvas = document.createElement('canvas');
+    recCanvas.width = 1280; recCanvas.height = 720;
+    const recCtx = recCanvas.getContext('2d');
+    let mediaRecorder = null, recChunks = [];
+
+    function drawCompositeFrame() {
+      const W = 1280, H = 720;
+      recCtx.fillStyle = '#07090D';
+      recCtx.fillRect(0, 0, W, H);
+
+      const src = renderer.domElement;
+      const srcAsp = src.width / src.height, dstAsp = W / H;
+      let sx = 0, sy = 0, sw = src.width, sh = src.height;
+      if (srcAsp > dstAsp) { sw = src.height * dstAsp; sx = (src.width - sw) * 0.5; }
+      else { sh = src.width / dstAsp; sy = (src.height - sh) * 0.5; }
+      recCtx.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+
+      // Header
+      recCtx.fillStyle = '#E2C275';
+      recCtx.beginPath(); recCtx.arc(28, 28, 3.5, 0, Math.PI * 2); recCtx.fill();
+      recCtx.fillStyle = '#9AA5B4';
+      recCtx.font = '600 10.5px Consolas, monospace';
+      recCtx.fillText('EXP—02 / ELECTROMAGNETISM · HALL EFFECT MAGNETOMETER', 40, 32);
+      recCtx.fillStyle = '#F3F5F8';
+      recCtx.font = '600 21px "Microsoft YaHei UI", sans-serif';
+      recCtx.fillText('用霍尔元件测磁场', 24, 58);
+
+      // Left Colorbar
+      const cbX = 24, cbY = 104, cbW = 86, cbH = 250;
+      recCtx.fillStyle = 'rgba(12,16,23,0.84)';
+      recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(cbX, cbY, cbW, cbH); recCtx.strokeRect(cbX, cbY, cbW, cbH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '600 10px Consolas, monospace';
+      recCtx.fillText('FIELD |B|', cbX + 10, cbY + 20);
+      const barX = cbX + 12, barY = cbY + 30, barW = 10, barH = 186;
+      const grad = recCtx.createLinearGradient(0, barY + barH, 0, barY);
+      grad.addColorStop(0, '#0D213D'); grad.addColorStop(0.3, '#155E75');
+      grad.addColorStop(0.56, '#38BDF8'); grad.addColorStop(0.8, '#E2C275'); grad.addColorStop(1, '#F59E0B');
+      recCtx.fillStyle = grad; recCtx.fillRect(barX, barY, barW, barH);
+      const maxS = Math.max(8, MU0_N_PER_A_MT * state.iM);
+      recCtx.fillStyle = '#F59E0B'; recCtx.fillText(maxS.toFixed(1), barX + 16, barY + 9);
+      recCtx.fillStyle = '#38BDF8'; recCtx.fillText('0.0', barX + 16, barY + barH);
+      recCtx.fillStyle = '#5E6877'; recCtx.fillText('mT', cbX + 12, cbY + cbH - 12);
+      const rat = Math.max(0, Math.min(1, Math.abs(state.B_mT) / maxS));
+      recCtx.fillStyle = '#FFFFFF'; recCtx.fillRect(barX - 4, barY + (1 - rat) * barH - 1, barW + 8, 2.5);
+
+      // Bottom-Left Micro Carrier Canvas
+      const mX = 24, mY = 536, mW = 284, mH = 162;
+      recCtx.fillStyle = 'rgba(12,16,23,0.88)'; recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(mX, mY, mW, mH); recCtx.strokeRect(mX, mY, mW, mH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '600 9.5px Consolas, monospace';
+      recCtx.fillText(`MICRO CARRIER · ${state.carrier === 'N' ? 'N-TYPE (e⁻)' : 'P-TYPE (h⁺)'}`, mX + 10, mY + 18);
+      recCtx.drawImage(microCanvas, mX + 12, mY + 26, mW - 24, mH - 36);
+
+      // Bottom-Center B(x) Curve Canvas
+      const bX = 322, bY = 536, bW = 476, bH = 162;
+      recCtx.fillStyle = 'rgba(12,16,23,0.88)'; recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(bX, bY, bW, bH); recCtx.strokeRect(bX, bY, bW, bH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.fillText(`AXIAL B(x) · x = ${state.xCm.toFixed(1)} cm`, bX + 10, bY + 18);
+      recCtx.drawImage(bxCanvas, bX + 10, bY + 26, bW - 20, bH - 36);
+
+      // Right Control Panel HUD Snapshot
+      const rX = W - 266, rY = 54, rW = 242, rH = 328;
+      recCtx.fillStyle = 'rgba(12,16,23,0.86)'; recCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+      recCtx.fillRect(rX, rY, rW, rH); recCtx.strokeRect(rX, rY, rW, rH);
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '600 10px Consolas, monospace';
+      recCtx.fillText('HALL MAGNETOMETER', rX + 12, rY + 22);
+      // KPIs
+      recCtx.fillStyle = '#E2C275'; recCtx.font = '600 14px Consolas, monospace';
+      recCtx.fillText(`B: ${state.B_mT >= 0 ? '+' : ''}${state.B_mT.toFixed(2)} mT`, rX + 12, rY + 52);
+      recCtx.fillStyle = state.U_H_mV >= 0 ? '#F59E0B' : '#38BDF8';
+      recCtx.fillText(`U_H: ${state.U_H_mV >= 0 ? '+' : ''}${state.U_H_mV.toFixed(2)} mV`, rX + 12, rY + 76);
+
+      const drawSl = (lbl, val, fr, y0, col) => {
+        recCtx.fillStyle = '#9AA5B4'; recCtx.font = '500 11px "Microsoft YaHei UI", sans-serif';
+        recCtx.fillText(lbl, rX + 12, y0);
+        recCtx.fillStyle = col; recCtx.font = '600 11px Consolas, monospace';
+        recCtx.textAlign = 'right'; recCtx.fillText(val, rX + rW - 12, y0); recCtx.textAlign = 'left';
+        recCtx.fillStyle = 'rgba(255,255,255,0.14)'; recCtx.fillRect(rX + 12, y0 + 9, rW - 24, 3);
+        recCtx.fillStyle = col; recCtx.fillRect(rX + 12, y0 + 9, (rW - 24) * fr, 3);
+        recCtx.fillStyle = '#FFFFFF'; recCtx.fillRect(rX + 12 + (rW - 24) * fr - 3, y0 + 5, 7, 10);
+      };
+      drawSl('探头位置 x', `${state.xCm.toFixed(1)} cm`, (state.xCm + 15) / 30, rY + 112, '#E2C275');
+      drawSl('励磁电流 I_M', `${state.iM.toFixed(2)} A`, (state.iM - 0.2) / 1.8, rY + 156, '#F59E0B');
+      drawSl('霍尔电流 I_S', `${state.iS.toFixed(1)} mA`, (state.iS - 1) / 9, rY + 200, '#38BDF8');
+
+      // Status Pills
+      recCtx.fillStyle = '#9AA5B4'; recCtx.font = '500 11px "Microsoft YaHei UI", sans-serif';
+      recCtx.fillText(`半导体：${state.carrier === 'N' ? 'N型 (电子)' : 'P型 (空穴)'}`, rX + 12, rY + 250);
+      recCtx.fillText(`磁场方向：${state.polarity > 0 ? '正向 (+B)' : '反向 (−B)'}`, rX + 12, rY + 276);
+      recCtx.fillText(`半剖视图：${state.cutaway ? '已开启' : '关闭'}`, rX + 12, rY + 302);
+
+      // Subtitle
+      if (state.subtitle) {
+        recCtx.font = '500 13.5px "Microsoft YaHei UI", sans-serif';
+        const tw = recCtx.measureText(state.subtitle).width;
+        const bw = tw + 36, bx = (W - bw) * 0.5, by = 68;
+        recCtx.fillStyle = 'rgba(7, 9, 13, 0.88)';
+        recCtx.strokeStyle = 'rgba(226, 194, 117, 0.45)';
+        recCtx.fillRect(bx, by, bw, 32); recCtx.strokeRect(bx, by, bw, 32);
+        recCtx.fillStyle = '#F3F5F8';
+        recCtx.fillText(state.subtitle, bx + 18, by + 21);
+      }
+    }
+
+    function startRecording() {
+      const stream = recCanvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      recChunks = [];
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'EXP02_霍尔元件测磁场_16x9完整UI演示.webm';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      };
+      mediaRecorder.start();
+      state.recording = true;
+      btnRecord.classList.add('recording');
+      btnRecordText.textContent = '录制中 (16s)…';
+    }
+
+    function stopRecording() {
+      state.recording = false;
+      btnRecord.classList.remove('recording');
+      btnRecordText.textContent = '录制演示视频';
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    }
+
+    btnDemo.addEventListener('click', () => { if (state.demoRunning) stopDemo(); else startDemo(false); });
+    btnRecord.addEventListener('click', () => { if (state.recording) stopDemo(); else startDemo(true); });
+
+    // ==================== MAIN LOOP ====================
+    syncUI();
+    let prevTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+
+      if (state.demoRunning) stepDemo(dt);
+      updateFluxParticles(dt);
+      drawMicroCarriers(dt);
+      controls.update();
+      renderer.render(scene, camera);
+      if (state.recording) drawCompositeFrame();
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

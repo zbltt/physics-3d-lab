@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXP-01 · 用恒定电流模拟静电场 | 大学物理 3D 精密交互演示</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg-obsidian: #07090D;
+      --panel-bg: rgba(12, 16, 23, 0.78);
+      --panel-border: rgba(255, 255, 255, 0.11);
+      --rule-soft: rgba(255, 255, 255, 0.08);
+      --ink-1: #F3F5F8;
+      --ink-2: #9AA5B4;
+      --ink-3: #5E6877;
+      --cyan: #38BDF8;
+      --gold: #E2C275;
+      --amber: #F59E0B;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-obsidian);
+      color: var(--ink-1);
+      font-family: 'PingFang SC', 'Microsoft YaHei UI', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .mono {
+      font-family: 'Cascadia Code', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #webgl-mount {
+      position: fixed; inset: 0; z-index: 1;
+    }
+
+    /* Top-Left Minimal Architectural Header */
+    .hud-header {
+      position: fixed; top: 20px; left: 24px; z-index: 20;
+      pointer-events: none;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .hud-eyebrow {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; letter-spacing: 0.16em; color: var(--ink-2);
+    }
+    .hud-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--cyan);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+    }
+    .hud-title {
+      font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink-1);
+    }
+    .hud-sub {
+      font-size: 12px; color: var(--ink-3); letter-spacing: 0.02em;
+    }
+
+    /* Top-Right Action Bar (Auto Demo & Record) */
+    .hud-actions {
+      position: fixed; top: 20px; right: 24px; z-index: 30;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .action-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      color: var(--ink-1); font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: border-color 0.2s, background 0.2s, color 0.2s;
+    }
+    .action-btn:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: rgba(18, 25, 36, 0.9);
+    }
+    .action-btn.active {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.16);
+      color: #FFFFFF;
+    }
+    .action-btn.recording {
+      border-color: #EF4444;
+      background: rgba(239, 68, 68, 0.18);
+      color: #FECACA;
+    }
+    .rec-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
+    }
+    .action-btn.recording .rec-dot {
+      background: #EF4444;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    /* Left Dynamic Colorbar */
+    .colorbar-panel {
+      position: fixed; left: 24px; top: 50%; transform: translateY(-50%);
+      z-index: 20; pointer-events: none;
+      padding: 14px 12px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+      width: 96px;
+    }
+    .cbar-title {
+      font-size: 10px; letter-spacing: 0.12em; color: var(--ink-2);
+    }
+    .cbar-body {
+      position: relative; display: flex; gap: 10px; height: 220px; width: 100%;
+    }
+    .cbar-bar {
+      position: relative; width: 10px; height: 100%; border-radius: 2px;
+      background: linear-gradient(to top, #0D213D 0%, #155E75 28%, #38BDF8 55%, #E2C275 80%, #F59E0B 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      flex-shrink: 0;
+    }
+    .cbar-cursor {
+      position: absolute; left: -5px; width: 20px; height: 2px;
+      background: #FFFFFF;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+      top: 50%; transition: top 0.06s linear;
+    }
+    .cbar-cursor::after {
+      content: ''; position: absolute; right: -4px; top: -3px;
+      border-top: 4px solid transparent;
+      border-bottom: 4px solid transparent;
+      border-right: 5px solid #FFFFFF;
+    }
+    .cbar-ticks {
+      display: flex; flex-direction: column; justify-content: space-between;
+      height: 100%; font-size: 10px; color: var(--ink-2);
+    }
+    .cbar-tag-hi { color: var(--amber); font-weight: 600; }
+    .cbar-tag-lo { color: var(--cyan); font-weight: 600; }
+    .cbar-unit { font-size: 9.5px; color: var(--ink-3); }
+
+    /* Bottom-Left Probe Telemetry Readout */
+    .probe-readout {
+      position: fixed; left: 24px; bottom: 22px; z-index: 20;
+      padding: 11px 16px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      display: flex; align-items: center; gap: 18px;
+      pointer-events: none;
+    }
+    .readout-item { display: flex; flex-direction: column; gap: 2px; }
+    .readout-label { font-size: 9.5px; letter-spacing: 0.12em; color: var(--ink-3); }
+    .readout-val { font-size: 14px; font-weight: 600; color: var(--ink-1); }
+    .readout-sep { width: 1px; height: 26px; background: var(--rule-soft); }
+
+    /* Right Collapsible Frosted-Glass Control Panel */
+    .ctrl-panel {
+      position: fixed; top: 68px; right: 24px; z-index: 25;
+      width: 286px; border-radius: 4px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      transition: transform 0.25s ease;
+    }
+    .ctrl-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 15px; border-bottom: 1px solid var(--rule-soft);
+      cursor: pointer;
+    }
+    .ctrl-head-title {
+      font-size: 11px; letter-spacing: 0.14em; color: var(--ink-2); font-weight: 600;
+    }
+    .ctrl-toggle-icon {
+      color: var(--ink-2); transition: transform 0.2s;
+    }
+    .ctrl-panel.collapsed .ctrl-body { display: none; }
+    .ctrl-panel.collapsed .ctrl-toggle-icon { transform: rotate(180deg); }
+
+    .ctrl-body {
+      padding: 14px 15px; display: flex; flex-direction: column; gap: 14px;
+      max-height: calc(100vh - 140px); overflow-y: auto;
+    }
+    .ctrl-section-label {
+      font-size: 10.5px; letter-spacing: 0.1em; color: var(--ink-3);
+      margin-bottom: 7px; display: block;
+    }
+    .seg-group {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    }
+    .seg-btn {
+      padding: 7px 4px; border-radius: 3px;
+      border: 1px solid var(--panel-border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--ink-2); font-size: 11.5px; cursor: pointer;
+      transition: all 0.18s;
+    }
+    .seg-btn:hover { border-color: rgba(56, 189, 248, 0.45); color: var(--ink-1); }
+    .seg-btn.active {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.15);
+      color: #FFFFFF; font-weight: 600;
+    }
+
+    .slider-row { display: flex; flex-direction: column; gap: 6px; }
+    .slider-top {
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 12px; color: var(--ink-2);
+    }
+    .slider-val { color: var(--cyan); font-weight: 600; font-size: 12px; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 3px; border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15); outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 13px; height: 13px; border-radius: 2px;
+      background: #F3F5F8; border: 1.5px solid var(--cyan);
+      cursor: pointer;
+    }
+
+    .switch-list {
+      display: flex; flex-direction: column; gap: 8px;
+      padding-top: 10px; border-top: 1px solid var(--rule-soft);
+    }
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--ink-2); cursor: pointer;
+    }
+    .switch-row input { accent-color: var(--cyan); cursor: pointer; width: 14px; height: 14px; }
+
+    .mini-footer-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 10px; border-top: 1px solid var(--rule-soft);
+      font-size: 11px; color: var(--ink-3);
+    }
+    .clear-btn {
+      padding: 4px 9px; border-radius: 3px;
+      border: 1px solid var(--panel-border);
+      background: transparent; color: var(--ink-2); font-size: 11px;
+      cursor: pointer; transition: border-color 0.15s, color 0.15s;
+    }
+    .clear-btn:hover { border-color: var(--gold); color: var(--gold); }
+
+    /* Top-Center Subtitle Banner (Zero overlap with bottom-left probe HUD) */
+    .subtitle-bar {
+      position: fixed; top: 20px; left: 52%; transform: translateX(-50%);
+      z-index: 25; pointer-events: none;
+      padding: 8px 20px; border-radius: 3px;
+      background: rgba(7, 9, 13, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.40);
+      color: var(--ink-1); font-size: 12.5px; letter-spacing: 0.03em;
+      opacity: 0; transition: opacity 0.25s;
+      white-space: nowrap;
+    }
+    .subtitle-bar.visible { opacity: 1; }
+
+    #offline-banner {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: #07090D; color: #F3F5F8;
+      align-items: center; justify-content: center; text-align: center; padding: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div id="webgl-mount"></div>
+
+  <!-- Header -->
+  <header class="hud-header">
+    <div class="hud-eyebrow mono">
+      <span class="hud-dot"></span>
+      <span>EXP—01 / ELECTROMAGNETISM · LAPLACE 2D SOR SOLVER</span>
+    </div>
+    <div class="hud-title">用恒定电流模拟静电场</div>
+    <div class="hud-sub">100×100 二维拉普拉斯平面热力图 · 空间分层解构与 3D 激光探针</div>
+  </header>
+
+  <!-- Top-Right Demo & Record Controls -->
+  <div class="hud-actions">
+    <button id="btn-demo" class="action-btn" type="button">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M4.5 3.2L12.5 8L4.5 12.8V3.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+      <span id="btn-demo-text">自动演示</span>
+    </button>
+    <button id="btn-record" class="action-btn" type="button">
+      <span class="rec-dot"></span>
+      <span id="btn-record-text">录制演示视频</span>
+    </button>
+  </div>
+
+  <!-- Left Dynamic Colorbar -->
+  <aside class="colorbar-panel" aria-label="Electric Field Colorbar">
+    <div class="cbar-title mono">FIELD |E|</div>
+    <div class="cbar-body">
+      <div class="cbar-bar">
+        <div id="cbar-cursor" class="cbar-cursor" style="top: 60%;"></div>
+      </div>
+      <div class="cbar-ticks mono">
+        <div><span class="cbar-tag-hi">高</span><br/><span id="tick-max">260</span></div>
+        <div id="tick-75">195</div>
+        <div id="tick-50">130</div>
+        <div id="tick-25">65</div>
+        <div><span id="tick-min">0</span><br/><span class="cbar-tag-lo">低</span></div>
+      </div>
+    </div>
+    <div class="cbar-unit mono">UNIT: V/m</div>
+  </aside>
+
+  <!-- Bottom-Left Laser Probe Readout -->
+  <div class="probe-readout">
+    <div class="readout-item">
+      <span class="readout-label mono">LASER PROBE (x, y)</span>
+      <span id="val-pos" class="readout-val mono">0.00, 0.00 cm</span>
+    </div>
+    <div class="readout-sep"></div>
+    <div class="readout-item">
+      <span class="readout-label mono">POTENTIAL V</span>
+      <span id="val-v" class="readout-val mono" style="color: var(--cyan);">0.00 V</span>
+    </div>
+    <div class="readout-sep"></div>
+    <div class="readout-item">
+      <span class="readout-label mono">FIELD |E|</span>
+      <span id="val-e" class="readout-val mono" style="color: var(--gold);">0.0 V/m</span>
+    </div>
+    <div class="readout-sep"></div>
+    <div class="readout-item">
+      <span class="readout-label mono">MARKERS</span>
+      <span id="val-pins" class="readout-val mono">0</span>
+    </div>
+  </div>
+
+  <!-- Right Collapsible Frosted Glass Control Panel -->
+  <aside id="ctrl-panel" class="ctrl-panel">
+    <div id="ctrl-head" class="ctrl-head">
+      <span class="ctrl-head-title mono">INSTRUMENT CONTROL</span>
+      <svg class="ctrl-toggle-icon" width="14" height="14" viewBox="0 0 16 16" fill="none">
+        <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+      </svg>
+    </div>
+    <div class="ctrl-body">
+      <div>
+        <span class="ctrl-section-label mono">电极构型 ELECTRODE GEOMETRY</span>
+        <div class="seg-group">
+          <button class="seg-btn active" data-geom="coaxial" type="button">同轴圆柱</button>
+          <button class="seg-btn" data-geom="dipole" type="button">双极电极</button>
+          <button class="seg-btn" data-geom="parallel" type="button">平行板</button>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>供电电压 U</span>
+          <span id="disp-u" class="slider-val mono">10.0 V</span>
+        </div>
+        <input id="slider-u" type="range" min="2" max="20" step="0.5" value="10" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>等势线密度</span>
+          <span id="disp-iso" class="slider-val mono" style="color: var(--gold);">10 级</span>
+        </div>
+        <input id="slider-iso" type="range" min="4" max="18" step="1" value="10" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span>空间分层解构</span>
+          <span id="disp-explode" class="slider-val mono" style="color: var(--amber);">0 %</span>
+        </div>
+        <input id="slider-explode" type="range" min="0" max="100" step="1" value="0" />
+      </div>
+
+      <div class="switch-list">
+        <label class="switch-row">
+          <span>严格平面热力图层</span>
+          <input id="chk-heat" type="checkbox" checked />
+        </label>
+        <label class="switch-row">
+          <span>等势线轮廓层</span>
+          <input id="chk-iso" type="checkbox" checked />
+        </label>
+        <label class="switch-row">
+          <span>电场线微粒流层</span>
+          <input id="chk-particles" type="checkbox" checked />
+        </label>
+      </div>
+
+      <div class="mini-footer-row">
+        <span>点击导电面放置采样点</span>
+        <button id="btn-clear-pins" class="clear-btn" type="button">清空标记</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Subtitle Overlay -->
+  <div id="subtitle-bar" class="subtitle-bar"></div>
+
+  <div id="offline-banner">
+    <div>
+      <h2 style="margin-bottom:8px;">需要网络连接以加载 Three.js 渲染引擎</h2>
+      <p style="color:#9AA5B4;font-size:13px;">请确认网络畅通后刷新页面。</p>
+    </div>
+  </div>
+
+  <script>
+    if (typeof THREE === 'undefined') {
+      document.getElementById('offline-banner').style.display = 'flex';
+      throw new Error('Three.js failed to load');
+    }
+
+    // ==================== CONFIGURATION & STATE ====================
+    const GRID = 100;
+    const PAPER_SIZE = 7.4; // world units -> represents 14.8 cm x 14.8 cm conductive paper
+    const HALF_PAPER = PAPER_SIZE * 0.5;
+    const PAPER_Y = 0.255;
+
+    const state = {
+      geom: 'coaxial', // 'coaxial' | 'dipole' | 'parallel'
+      voltage: 10.0,
+      isoLevels: 10,
+      explode: 0.0, // 0..1
+      showHeat: true,
+      showIso: true,
+      showParticles: true,
+      probeActive: false,
+      probeX: 1.5,
+      probeZ: 0.8,
+      probeV: 0,
+      probeE: 0,
+      eMaxDisplay: 260,
+      demoRunning: false,
+      demoTime: 0,
+      recording: false,
+      subtitle: ''
+    };
+
+    // ==================== THREE.JS SCENE SETUP ====================
+    const mount = document.getElementById('webgl-mount');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07090D);
+    scene.fog = new THREE.FogExp2(0x07090D, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
+    camera.position.set(0.0, 9.6, 10.4);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    mount.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.autoRotate = false; // STRICTLY LOCKED OFF
+    controls.target.set(0, 0.45, 0);
+    controls.minDistance = 5.5;
+    controls.maxDistance = 24;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.update();
+
+    // ==================== STUDIO PRECISION LIGHTING ====================
+    scene.add(new THREE.HemisphereLight(0xB8C7DC, 0x10141C, 0.52));
+
+    const keyLight = new THREE.DirectionalLight(0xFFF6EA, 1.35);
+    keyLight.position.set(8, 15, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 36;
+    const sBound = 9;
+    keyLight.shadow.camera.left = -sBound;
+    keyLight.shadow.camera.right = sBound;
+    keyLight.shadow.camera.top = sBound;
+    keyLight.shadow.camera.bottom = -sBound;
+    keyLight.shadow.bias = -0.0004;
+    scene.add(keyLight);
+
+    const rimCyan = new THREE.DirectionalLight(0x38BDF8, 0.55);
+    rimCyan.position.set(-10, 7, -8);
+    scene.add(rimCyan);
+
+    const fillWarm = new THREE.PointLight(0xE2C275, 0.45, 22);
+    fillWarm.position.set(6, 4.5, -6);
+    scene.add(fillWarm);
+
+    // ==================== PROCEDURAL TEXTURES ====================
+    function createBrushedMetalTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#2B313B';
+      g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2400; i++) {
+        const y = Math.random() * 512;
+        const alpha = 0.02 + Math.random() * 0.05;
+        g.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+        g.fillRect(0, y, 512, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function createLabFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const g = c.getContext('2d');
+      const rad = g.createRadialGradient(512, 512, 40, 512, 512, 512);
+      rad.addColorStop(0, '#131822');
+      rad.addColorStop(0.55, '#0B0E14');
+      rad.addColorStop(1, '#07090D');
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 1024, 1024);
+
+      g.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      g.lineWidth = 1;
+      for (let i = 0; i <= 1024; i += 32) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(1024, i); g.stroke();
+      }
+      g.strokeStyle = 'rgba(56, 189, 248, 0.09)';
+      for (let i = 0; i <= 1024; i += 128) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(1024, i); g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createRulerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 64;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 1024, 64);
+      g.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      g.fillStyle = 'rgba(226, 232, 240, 0.72)';
+      g.font = '600 18px Consolas, monospace';
+      g.textAlign = 'center';
+      for (let i = 0; i <= 140; i++) {
+        const x = 32 + (i / 140) * 960;
+        const isMajor = i % 10 === 0;
+        const isMid = i % 5 === 0;
+        const h = isMajor ? 24 : isMid ? 16 : 9;
+        g.lineWidth = isMajor ? 2 : 1;
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+        if (isMajor && i % 20 === 0) {
+          g.fillText(`${i}`, x, 46);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    // ==================== LAB ENVIRONMENT (DOME + FLOOR + DUST) ====================
+    const domeGeo = new THREE.SphereGeometry(55, 32, 24);
+    const domeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x0D1422) },
+        bottomColor: { value: new THREE.Color(0x05070B) }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 bottomColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp((vWorldPos.y + 8.0) / 48.0, 0.0, 1.0);
+          gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.75)), 1.0);
+        }
+      `
+    });
+    scene.add(new THREE.Mesh(domeGeo, domeMat));
+
+    const floorMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 46),
+      new THREE.MeshStandardMaterial({
+        map: createLabFloorTexture(),
+        roughness: 0.88,
+        metalness: 0.12
+      })
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = -0.32;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    // Subtle floating lab dust motes
+    const dustCount = 160;
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (Math.random() - 0.5) * 24;
+      dustPos[i * 3 + 1] = 0.4 + Math.random() * 10;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 24;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({
+        color: 0x94A3B8,
+        size: 0.045,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false
+      })
+    );
+    scene.add(dustPoints);
+
+    // ==================== 3D HARDWARE OPTICAL BENCH BASE ====================
+    const brushedTex = createBrushedMetalTexture();
+    const gunmetalMat = new THREE.MeshStandardMaterial({
+      color: 0x353D49,
+      map: brushedTex,
+      metalness: 0.82,
+      roughness: 0.34
+    });
+    const darkAnodizedMat = new THREE.MeshStandardMaterial({
+      color: 0x1A1F28,
+      metalness: 0.72,
+      roughness: 0.42
+    });
+    const titaniumMat = new THREE.MeshStandardMaterial({
+      color: 0x8F9AA8,
+      metalness: 0.9,
+      roughness: 0.24
+    });
+    const goldPostMat = new THREE.MeshStandardMaterial({
+      color: 0xE2C275,
+      metalness: 0.88,
+      roughness: 0.22
+    });
+    const cyanPostMat = new THREE.MeshStandardMaterial({
+      color: 0x38BDF8,
+      metalness: 0.65,
+      roughness: 0.28
+    });
+
+    const baseGroup = new THREE.Group();
+    scene.add(baseGroup);
+
+    // Main gunmetal chassis slab
+    const baseWidth = 9.4;
+    const baseHeight = 0.46;
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(baseWidth, baseHeight, baseWidth), gunmetalMat);
+    chassis.position.y = -0.04;
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    baseGroup.add(chassis);
+
+    // Chamfered perimeter bezel strips
+    const bevelGeoH = new THREE.BoxGeometry(baseWidth + 0.12, 0.10, 0.16);
+    const bevelGeoV = new THREE.BoxGeometry(0.16, 0.10, baseWidth + 0.12);
+    [-1, 1].forEach(s => {
+      const bh = new THREE.Mesh(bevelGeoH, darkAnodizedMat);
+      bh.position.set(0, 0.17, s * (baseWidth / 2));
+      baseGroup.add(bh);
+      const bv = new THREE.Mesh(bevelGeoV, darkAnodizedMat);
+      bv.position.set(s * (baseWidth / 2), 0.17, 0);
+      baseGroup.add(bv);
+    });
+
+    // Recessed carbon-black conductive paper trough
+    const trough = new THREE.Mesh(
+      new THREE.BoxGeometry(PAPER_SIZE + 0.26, 0.08, PAPER_SIZE + 0.26),
+      new THREE.MeshStandardMaterial({ color: 0x0C0F14, metalness: 0.25, roughness: 0.75 })
+    );
+    trough.position.y = 0.205;
+    trough.receiveShadow = true;
+    baseGroup.add(trough);
+
+    // 4 Corner Titanium Hex Socket Screws
+    const screwOffset = baseWidth / 2 - 0.46;
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const screwGrp = new THREE.Group();
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.09, 6), titaniumMat);
+      const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.095, 6), darkAnodizedMat);
+      screwGrp.add(head, socket);
+      screwGrp.position.set(sx * screwOffset, 0.215, sz * screwOffset);
+      baseGroup.add(screwGrp);
+    });
+
+    // Edge millimeter rulers (front & left)
+    const rulerTex = createRulerTexture();
+    const rulerMat = new THREE.MeshBasicMaterial({ map: rulerTex, transparent: true });
+    const frontRuler = new THREE.Mesh(new THREE.PlaneGeometry(PAPER_SIZE, 0.34), rulerMat);
+    frontRuler.rotation.x = -Math.PI / 2;
+    frontRuler.position.set(0, 0.205, HALF_PAPER + 0.44);
+    baseGroup.add(frontRuler);
+
+    const leftRuler = new THREE.Mesh(new THREE.PlaneGeometry(PAPER_SIZE, 0.34), rulerMat);
+    leftRuler.rotation.x = -Math.PI / 2;
+    leftRuler.rotation.z = Math.PI / 2;
+    leftRuler.position.set(-(HALF_PAPER + 0.44), 0.205, 0);
+    baseGroup.add(leftRuler);
+
+    // Positive (+) & Negative (-) Binding Posts on rear-right rail
+    function buildBindingPost(x, z, ringMat) {
+      const g = new THREE.Group();
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.14, 24), darkAnodizedMat);
+      collar.position.y = 0.07;
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.24, 16), ringMat);
+      nut.position.y = 0.24;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 24), titaniumMat);
+      cap.position.y = 0.39;
+      g.add(collar, nut, cap);
+      g.position.set(x, 0.19, z);
+      return g;
+    }
+    baseGroup.add(buildBindingPost(3.15, -4.18, goldPostMat));  // +U
+    baseGroup.add(buildBindingPost(2.45, -4.18, cyanPostMat));  // GND
+
+    // ==================== 2D LAPLACE SOR SOLVER (100x100) ====================
+    const V = new Float32Array(GRID * GRID);
+    const fixed = new Uint8Array(GRID * GRID); // 0=free, 1=pos electrode, 2=neg/gnd electrode
+    const Ex = new Float32Array(GRID * GRID);
+    const Ey = new Float32Array(GRID * GRID);
+    const Emag = new Float32Array(GRID * GRID);
+
+    function setupBoundaryConditions() {
+      fixed.fill(0);
+      V.fill(0.5); // normalized 0..1
+      const c = (GRID - 1) * 0.5;
+
+      if (state.geom === 'coaxial') {
+        const rIn = 8.2;
+        const rOut = 43.0;
+        for (let j = 0; j < GRID; j++) {
+          for (let i = 0; i < GRID; i++) {
+            const dx = i - c, dy = j - c;
+            const r = Math.hypot(dx, dy);
+            const idx = j * GRID + i;
+            if (r <= rIn) {
+              fixed[idx] = 1; V[idx] = 1.0;
+            } else if (r >= rOut) {
+              fixed[idx] = 2; V[idx] = 0.0;
+            } else {
+              V[idx] = Math.log(rOut / r) / Math.log(rOut / rIn);
+            }
+          }
+        }
+      } else if (state.geom === 'dipole') {
+        const d = 22.0;
+        const rad = 6.2;
+        for (let j = 0; j < GRID; j++) {
+          for (let i = 0; i < GRID; i++) {
+            const idx = j * GRID + i;
+            const r1 = Math.hypot(i - (c - d), j - c);
+            const r2 = Math.hypot(i - (c + d), j - c);
+            if (r1 <= rad) {
+              fixed[idx] = 1; V[idx] = 1.0;
+            } else if (r2 <= rad) {
+              fixed[idx] = 2; V[idx] = 0.0;
+            } else if (i === 0 || i === GRID - 1 || j === 0 || j === GRID - 1) {
+              fixed[idx] = 3; // Neumann outer edge handled in loop
+            }
+          }
+        }
+      } else {
+        // Parallel plates
+        const x1 = 22, x2 = 77;
+        const yMin = 18, yMax = 81;
+        for (let j = 0; j < GRID; j++) {
+          for (let i = 0; i < GRID; i++) {
+            const idx = j * GRID + i;
+            if (j >= yMin && j <= yMax && Math.abs(i - x1) <= 2) {
+              fixed[idx] = 1; V[idx] = 1.0;
+            } else if (j >= yMin && j <= yMax && Math.abs(i - x2) <= 2) {
+              fixed[idx] = 2; V[idx] = 0.0;
+            }
+          }
+        }
+      }
+    }
+
+    function solveLaplaceSOR(iterations = 240) {
+      setupBoundaryConditions();
+      const omega = 1.84;
+      for (let it = 0; it < iterations; it++) {
+        for (let j = 1; j < GRID - 1; j++) {
+          const row = j * GRID;
+          for (let i = 1; i < GRID - 1; i++) {
+            const idx = row + i;
+            if (fixed[idx] === 1 || fixed[idx] === 2) continue;
+            const avg = 0.25 * (V[idx - 1] + V[idx + 1] + V[idx - GRID] + V[idx + GRID]);
+            V[idx] = V[idx] + omega * (avg - V[idx]);
+          }
+        }
+        // Neumann zero-flux boundary on outer frame (for dipole & parallel)
+        if (state.geom !== 'coaxial') {
+          for (let i = 0; i < GRID; i++) {
+            V[i] = V[GRID + i];
+            V[(GRID - 1) * GRID + i] = V[(GRID - 2) * GRID + i];
+          }
+          for (let j = 0; j < GRID; j++) {
+            V[j * GRID] = V[j * GRID + 1];
+            V[j * GRID + (GRID - 1)] = V[j * GRID + (GRID - 2)];
+          }
+        }
+      }
+
+      // Compute normalized electric field E = -grad(V)
+      const dxMeters = 0.148 / (GRID - 1); // 14.8 cm physical paper width
+      let maxE = 0.001;
+      for (let j = 1; j < GRID - 1; j++) {
+        const row = j * GRID;
+        for (let i = 1; i < GRID - 1; i++) {
+          const idx = row + i;
+          if (fixed[idx] === 1 || fixed[idx] === 2) {
+            Ex[idx] = 0; Ey[idx] = 0; Emag[idx] = 0;
+            continue;
+          }
+          const gx = -(V[idx + 1] - V[idx - 1]) / (2 * dxMeters);
+          const gy = -(V[idx + GRID] - V[idx - GRID]) / (2 * dxMeters);
+          Ex[idx] = gx;
+          Ey[idx] = gy;
+          const m = Math.hypot(gx, gy);
+          Emag[idx] = m;
+          if (m > maxE) maxE = m;
+        }
+      }
+      // 96th-percentile cap for crisp visual range without singular edge clipping
+      const sorted = Array.from(Emag).filter(v => v > 0.05).sort((a, b) => a - b);
+      const p96 = sorted.length ? sorted[Math.floor(sorted.length * 0.96)] : maxE;
+      state.eNormMax = Math.max(p96, 1.0);
+    }
+
+    // Unified Scientific Colormap: Deep Obsidian Blue -> Glacier Cyan -> Champagne Gold -> Warm Amber
+    function sampleColor(u) {
+      u = Math.max(0, Math.min(1, u));
+      const stops = [
+        [0.00,  13,  33,  61], // #0D213D Deep Obsidian Blue
+        [0.34,  30, 114, 152],
+        [0.58,  56, 189, 248], // #38BDF8 Glacier Cyan
+        [0.82, 226, 194, 117], // #E2C275 Champagne Gold
+        [1.00, 245, 158,  11]  // #F59E0B Warm Amber
+      ];
+      for (let i = 0; i < stops.length - 1; i++) {
+        const [t0, r0, g0, b0] = stops[i];
+        const [t1, r1, g1, b1] = stops[i + 1];
+        if (u >= t0 && u <= t1) {
+          const f = (u - t0) / (t1 - t0);
+          return [
+            Math.round(r0 + (r1 - r0) * f),
+            Math.round(g0 + (g1 - g0) * f),
+            Math.round(b0 + (b1 - b0) * f)
+          ];
+        }
+      }
+      return [245, 158, 11];
+    }
+
+    // ==================== STRICT PLANAR HEATMAP TEXTURE ====================
+    const heatCanvas = document.createElement('canvas');
+    heatCanvas.width = 512;
+    heatCanvas.height = 512;
+    const heatCtx = heatCanvas.getContext('2d');
+    const heatTexture = new THREE.CanvasTexture(heatCanvas);
+    heatTexture.encoding = THREE.sRGBEncoding;
+    heatTexture.anisotropy = 8;
+
+    // Strictly flat conductive plane (ZERO elevation displacement!)
+    const paperMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(PAPER_SIZE, PAPER_SIZE, 1, 1),
+      new THREE.MeshStandardMaterial({
+        map: heatTexture,
+        roughness: 0.62,
+        metalness: 0.14
+      })
+    );
+    paperMesh.rotation.x = -Math.PI / 2;
+    paperMesh.position.y = PAPER_Y;
+    paperMesh.receiveShadow = true;
+    scene.add(paperMesh);
+
+    function renderPlanarHeatmap() {
+      const W = heatCanvas.width, H = heatCanvas.height;
+      const img = heatCtx.createImageData(W, H);
+      const data = img.data;
+      const eCap = state.eNormMax;
+
+      for (let py = 0; py < H; py++) {
+        const gy = (py / (H - 1)) * (GRID - 1);
+        const j0 = Math.min(GRID - 2, Math.floor(gy));
+        const fy = gy - j0;
+        for (let px = 0; px < W; px++) {
+          const gx = (px / (W - 1)) * (GRID - 1);
+          const i0 = Math.min(GRID - 2, Math.floor(gx));
+          const fx = gx - i0;
+
+          const idx00 = j0 * GRID + i0;
+          const idx10 = idx00 + 1;
+          const idx01 = idx00 + GRID;
+          const idx11 = idx01 + 1;
+
+          const fFlag = fixed[idx00];
+          const pIdx = (py * W + px) * 4;
+
+          if (!state.showHeat) {
+            data[pIdx] = 16; data[pIdx + 1] = 20; data[pIdx + 2] = 28; data[pIdx + 3] = 255;
+            continue;
+          }
+
+          // Bilinear interpolation of |E|
+          const eVal =
+            Emag[idx00] * (1 - fx) * (1 - fy) +
+            Emag[idx10] * fx * (1 - fy) +
+            Emag[idx01] * (1 - fx) * fy +
+            Emag[idx11] * fx * fy;
+
+          if (fFlag === 1) {
+            // Inside positive electrode footprint
+            data[pIdx] = 245; data[pIdx + 1] = 165; data[pIdx + 2] = 36; data[pIdx + 3] = 255;
+          } else if (fFlag === 2) {
+            // Inside grounded/negative electrode footprint
+            data[pIdx] = 12; data[pIdx + 1] = 22; data[pIdx + 2] = 36; data[pIdx + 3] = 255;
+          } else {
+            const norm = Math.pow(Math.min(1, eVal / eCap), 0.78);
+            const [r, g, b] = sampleColor(norm);
+            data[pIdx] = r; data[pIdx + 1] = g; data[pIdx + 2] = b; data[pIdx + 3] = 255;
+          }
+        }
+      }
+      heatCtx.putImageData(img, 0, 0);
+
+      // Subtle crisp coordinate grid overlay on conductive paper
+      heatCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+      heatCtx.lineWidth = 1;
+      for (let k = 0; k <= 512; k += 32) {
+        heatCtx.beginPath(); heatCtx.moveTo(k, 0); heatCtx.lineTo(k, 512); heatCtx.stroke();
+        heatCtx.beginPath(); heatCtx.moveTo(0, k); heatCtx.lineTo(512, k); heatCtx.stroke();
+      }
+      heatTexture.needsUpdate = true;
+    }
+
+    // ==================== 3D PHYSICAL ELECTRODES ====================
+    const electrodeGroup = new THREE.Group();
+    scene.add(electrodeGroup);
+
+    function rebuildElectrodes() {
+      while (electrodeGroup.children.length) electrodeGroup.remove(electrodeGroup.children[0]);
+      const posMat = new THREE.MeshStandardMaterial({ color: 0xE2C275, metalness: 0.9, roughness: 0.22 });
+      const negMat = new THREE.MeshStandardMaterial({ color: 0x64748B, metalness: 0.88, roughness: 0.28 });
+
+      if (state.geom === 'coaxial') {
+        const rIn = (8.2 / (GRID - 1)) * PAPER_SIZE;
+        const rOut = (43.0 / (GRID - 1)) * PAPER_SIZE;
+        const inner = new THREE.Mesh(new THREE.CylinderGeometry(rIn, rIn, 0.24, 48), posMat);
+        inner.position.y = PAPER_Y + 0.12;
+        inner.castShadow = true;
+        electrodeGroup.add(inner);
+
+        // Outer metallic ring (extruded hollow ring via lathe / torus-like ring)
+        const outerShape = new THREE.Shape();
+        outerShape.absarc(0, 0, rOut + 0.14, 0, Math.PI * 2, false);
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, rOut, 0, Math.PI * 2, true);
+        outerShape.holes.push(hole);
+        const ringGeo = new THREE.ExtrudeGeometry(outerShape, { depth: 0.20, bevelEnabled: false, curveSegments: 64 });
+        ringGeo.rotateX(Math.PI / 2);
+        const ring = new THREE.Mesh(ringGeo, negMat);
+        ring.position.y = PAPER_Y + 0.20;
+        ring.castShadow = true;
+        electrodeGroup.add(ring);
+      } else if (state.geom === 'dipole') {
+        const d = (22.0 / (GRID - 1)) * PAPER_SIZE;
+        const rad = (6.2 / (GRID - 1)) * PAPER_SIZE;
+        const p1 = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.26, 40), posMat);
+        p1.position.set(-d, PAPER_Y + 0.13, 0);
+        p1.castShadow = true;
+        const p2 = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.26, 40), negMat);
+        p2.position.set(d, PAPER_Y + 0.13, 0);
+        p2.castShadow = true;
+        electrodeGroup.add(p1, p2);
+      } else {
+        const xOff = ((27.5) / (GRID - 1)) * PAPER_SIZE;
+        const len = (63.0 / (GRID - 1)) * PAPER_SIZE;
+        const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, len), posMat);
+        bar1.position.set(-xOff, PAPER_Y + 0.13, 0);
+        bar1.castShadow = true;
+        const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, len), negMat);
+        bar2.position.set(xOff, PAPER_Y + 0.13, 0);
+        bar2.castShadow = true;
+        electrodeGroup.add(bar1, bar2);
+      }
+    }
+
+    // ==================== EQUIPOTENTIAL CONTOUR LAYER (MARCHING SQUARES) ====================
+    const isoGroup = new THREE.Group();
+    scene.add(isoGroup);
+    let isoLinesObj = null;
+
+    function rebuildEquipotentials() {
+      if (isoLinesObj) {
+        isoLinesObj.geometry.dispose();
+        isoGroup.remove(isoLinesObj);
+        isoLinesObj = null;
+      }
+      const verts = [];
+      const colors = [];
+      const levels = state.isoLevels;
+      const cellW = PAPER_SIZE / (GRID - 1);
+
+      for (let lv = 1; lv < levels; lv++) {
+        const threshold = lv / levels;
+        const [cr, cg, cb] = sampleColor(threshold);
+        const r = Math.min(1, cr / 255 * 1.18 + 0.12);
+        const g = Math.min(1, cg / 255 * 1.18 + 0.12);
+        const b = Math.min(1, cb / 255 * 1.18 + 0.12);
+
+        for (let j = 0; j < GRID - 1; j++) {
+          for (let i = 0; i < GRID - 1; i++) {
+            const i00 = j * GRID + i;
+            const v0 = V[i00], v1 = V[i00 + 1], v2 = V[i00 + GRID + 1], v3 = V[i00 + GRID];
+            const pts = [];
+            const interp = (a, bVal, xA, zA, xB, zB) => {
+              if ((a < threshold && bVal >= threshold) || (bVal < threshold && a >= threshold)) {
+                const f = (threshold - a) / (bVal - a + 1e-9);
+                pts.push([xA + f * (xB - xA), zA + f * (zB - zA)]);
+              }
+            };
+            const x0 = -HALF_PAPER + i * cellW;
+            const z0 = -HALF_PAPER + j * cellW;
+            interp(v0, v1, x0, z0, x0 + cellW, z0);
+            interp(v1, v2, x0 + cellW, z0, x0 + cellW, z0 + cellW);
+            interp(v2, v3, x0 + cellW, z0 + cellW, x0, z0 + cellW);
+            interp(v3, v0, x0, z0 + cellW, x0, z0);
+
+            if (pts.length >= 2) {
+              verts.push(pts[0][0], 0, pts[0][1], pts[1][0], 0, pts[1][1]);
+              colors.push(r, g, b, r, g, b);
+            }
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const mat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88
+      });
+      isoLinesObj = new THREE.LineSegments(geo, mat);
+      isoGroup.add(isoLinesObj);
+    }
+
+    // ==================== ELECTRIC FIELD FLOW PARTICLES LAYER ====================
+    const PARTICLE_COUNT = 520;
+    const pPositions = new Float32Array(PARTICLE_COUNT * 3);
+    const pColors = new Float32Array(PARTICLE_COUNT * 3);
+    const pLife = new Float32Array(PARTICLE_COUNT);
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+
+    const particleLayer = new THREE.Points(
+      pGeo,
+      new THREE.PointsMaterial({
+        size: 0.085,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    scene.add(particleLayer);
+
+    function sampleFieldWorld(wx, wz) {
+      const gx = ((wx + HALF_PAPER) / PAPER_SIZE) * (GRID - 1);
+      const gz = ((wz + HALF_PAPER) / PAPER_SIZE) * (GRID - 1);
+      if (gx < 1 || gx > GRID - 2 || gz < 1 || gz > GRID - 2) {
+        return { v: 0, ex: 0, ey: 0, emag: 0, flag: 2 };
+      }
+      const i0 = Math.floor(gx), j0 = Math.floor(gz);
+      const fx = gx - i0, fy = gz - j0;
+      const idx = j0 * GRID + i0;
+      const v = V[idx] * (1 - fx) * (1 - fy) + V[idx + 1] * fx * (1 - fy) +
+                V[idx + GRID] * (1 - fx) * fy + V[idx + GRID + 1] * fx * fy;
+      const ex = Ex[idx] * (1 - fx) * (1 - fy) + Ex[idx + 1] * fx * (1 - fy) +
+                 Ex[idx + GRID] * (1 - fx) * fy + Ex[idx + GRID + 1] * fx * fy;
+      const ey = Ey[idx] * (1 - fx) * (1 - fy) + Ey[idx + 1] * fx * (1 - fy) +
+                 Ey[idx + GRID] * (1 - fx) * fy + Ey[idx + GRID + 1] * fx * fy;
+      return { v, ex, ey, emag: Math.hypot(ex, ey), flag: fixed[idx] };
+    }
+
+    function respawnParticle(i) {
+      for (let tries = 0; tries < 20; tries++) {
+        let wx, wz;
+        if (state.geom === 'coaxial') {
+          const ang = Math.random() * Math.PI * 2;
+          const r = 0.72 + Math.random() * 2.1;
+          wx = Math.cos(ang) * r;
+          wz = Math.sin(ang) * r;
+        } else {
+          wx = (Math.random() - 0.5) * (PAPER_SIZE * 0.88);
+          wz = (Math.random() - 0.5) * (PAPER_SIZE * 0.88);
+        }
+        const f = sampleFieldWorld(wx, wz);
+        if (f.flag === 0 && f.emag > 0.2) {
+          pPositions[i * 3] = wx;
+          pPositions[i * 3 + 1] = 0;
+          pPositions[i * 3 + 2] = wz;
+          pLife[i] = 0.3 + Math.random() * 0.7;
+          return;
+        }
+      }
+      pPositions[i * 3] = 0; pPositions[i * 3 + 1] = 0; pPositions[i * 3 + 2] = 0;
+      pLife[i] = 0.1;
+    }
+
+    function initParticles() {
+      for (let i = 0; i < PARTICLE_COUNT; i++) respawnParticle(i);
+    }
+
+    function updateParticles(dt) {
+      if (!state.showParticles) return;
+      const speedScale = 0.55 + (state.voltage / 20.0) * 1.15;
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        pLife[i] -= dt * 0.35;
+        let wx = pPositions[i * 3];
+        let wz = pPositions[i * 3 + 2];
+        const f = sampleFieldWorld(wx, wz);
+        if (pLife[i] <= 0 || f.flag !== 0 || f.emag < 0.08) {
+          respawnParticle(i);
+          continue;
+        }
+        const nx = f.ex / (f.emag + 1e-6);
+        const nz = f.ey / (f.emag + 1e-6);
+        const step = dt * speedScale * (0.65 + 0.75 * Math.min(1, f.emag / state.eNormMax));
+        wx += nx * step;
+        wz += nz * step;
+        pPositions[i * 3] = wx;
+        pPositions[i * 3 + 2] = wz;
+
+        const norm = Math.pow(Math.min(1, f.emag / state.eNormMax), 0.75);
+        const [r, g, b] = sampleColor(norm);
+        pColors[i * 3] = Math.min(1, r / 255 + 0.18);
+        pColors[i * 3 + 1] = Math.min(1, g / 255 + 0.18);
+        pColors[i * 3 + 2] = Math.min(1, b / 255 + 0.18);
+      }
+      pGeo.attributes.position.needsUpdate = true;
+      pGeo.attributes.color.needsUpdate = true;
+    }
+
+    // ==================== 3D LASER PROBE & SAMPLING MARKERS ====================
+    const probeGroup = new THREE.Group();
+    const probeBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 2.8, 12),
+      new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.72 })
+    );
+    probeBeam.position.y = 1.4;
+    const probeTip = new THREE.Mesh(
+      new THREE.SphereGeometry(0.065, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xFFFFFF })
+    );
+    const probeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.11, 0.155, 32),
+      new THREE.MeshBasicMaterial({ color: 0x38BDF8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    probeRing.rotation.x = -Math.PI / 2;
+    probeRing.position.y = 0.015;
+    probeGroup.add(probeBeam, probeTip, probeRing);
+    probeGroup.position.set(1.5, PAPER_Y, 0.8);
+    scene.add(probeGroup);
+
+    const markerGroup = new THREE.Group();
+    scene.add(markerGroup);
+
+    function dropMarker(wx, wz) {
+      const f = sampleFieldWorld(wx, wz);
+      const pin = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.08, 0.12, 24),
+        new THREE.MeshBasicMaterial({ color: 0xE2C275, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.014, 0.014, 0.42, 8),
+        new THREE.MeshBasicMaterial({ color: 0xE2C275 })
+      );
+      stem.position.y = 0.21;
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.05, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xF59E0B })
+      );
+      head.position.y = 0.44;
+      pin.add(ring, stem, head);
+      pin.position.set(wx, PAPER_Y + 0.01, wz);
+      pin.userData = { v: f.v * state.voltage, e: f.emag * state.voltage };
+      markerGroup.add(pin);
+      document.getElementById('val-pins').textContent = String(markerGroup.children.length);
+    }
+
+    // ==================== UI ELEMENTS & COLORBAR SYNC ====================
+    const tickMax = document.getElementById('tick-max');
+    const tick75 = document.getElementById('tick-75');
+    const tick50 = document.getElementById('tick-50');
+    const tick25 = document.getElementById('tick-25');
+    const cbarCursor = document.getElementById('cbar-cursor');
+    const valPos = document.getElementById('val-pos');
+    const valV = document.getElementById('val-v');
+    const valE = document.getElementById('val-e');
+    const subtitleEl = document.getElementById('subtitle-bar');
+
+    function updateColorbarScale() {
+      const maxE = Math.round(state.eNormMax * state.voltage);
+      state.eMaxDisplay = Math.max(10, maxE);
+      tickMax.textContent = String(state.eMaxDisplay);
+      tick75.textContent = String(Math.round(state.eMaxDisplay * 0.75));
+      tick50.textContent = String(Math.round(state.eMaxDisplay * 0.50));
+      tick25.textContent = String(Math.round(state.eMaxDisplay * 0.25));
+    }
+
+    function updateProbeAt(wx, wz) {
+      state.probeX = wx;
+      state.probeZ = wz;
+      probeGroup.position.set(wx, PAPER_Y, wz);
+      const f = sampleFieldWorld(wx, wz);
+      const vVal = f.v * state.voltage;
+      const eVal = f.emag * state.voltage;
+      state.probeV = vVal;
+      state.probeE = eVal;
+
+      const xCm = (wx / HALF_PAPER) * 7.4;
+      const yCm = (-wz / HALF_PAPER) * 7.4;
+      valPos.textContent = `${xCm >= 0 ? '+' : ''}${xCm.toFixed(2)}, ${yCm >= 0 ? '+' : ''}${yCm.toFixed(2)} cm`;
+      valV.textContent = `${vVal.toFixed(2)} V`;
+      valE.textContent = `${eVal.toFixed(1)} V/m`;
+
+      const ratio = Math.max(0, Math.min(1, eVal / state.eMaxDisplay));
+      cbarCursor.style.top = `${Math.round((1 - ratio) * 100)}%`;
+    }
+
+    function rebuildAllPhysics() {
+      solveLaplaceSOR(500);
+      renderPlanarHeatmap();
+      rebuildElectrodes();
+      rebuildEquipotentials();
+      initParticles();
+      updateColorbarScale();
+      updateProbeAt(state.probeX, state.probeZ);
+    }
+
+    // ==================== RAYCASTING FOR PROBE & CLICK ====================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (state.demoRunning) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(paperMesh);
+      if (hits.length > 0) {
+        const pt = hits[0].point;
+        updateProbeAt(pt.x, pt.z);
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (state.demoRunning) return;
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(paperMesh);
+      if (hits.length > 0) dropMarker(hits[0].point.x, hits[0].point.z);
+    });
+
+    // ==================== CONTROL PANEL BINDINGS ====================
+    const ctrlPanel = document.getElementById('ctrl-panel');
+    document.getElementById('ctrl-head').addEventListener('click', () => {
+      ctrlPanel.classList.toggle('collapsed');
+    });
+
+    const geomBtns = document.querySelectorAll('.seg-btn');
+    function setGeometry(g) {
+      if (state.geom === g) return;
+      state.geom = g;
+      geomBtns.forEach(b => b.classList.toggle('active', b.dataset.geom === g));
+      while (markerGroup.children.length) markerGroup.remove(markerGroup.children[0]);
+      document.getElementById('val-pins').textContent = '0';
+      rebuildAllPhysics();
+    }
+    geomBtns.forEach(btn => btn.addEventListener('click', () => setGeometry(btn.dataset.geom)));
+
+    const sliderU = document.getElementById('slider-u');
+    const dispU = document.getElementById('disp-u');
+    function setVoltage(v) {
+      state.voltage = v;
+      sliderU.value = v;
+      dispU.textContent = `${v.toFixed(1)} V`;
+      updateColorbarScale();
+      updateProbeAt(state.probeX, state.probeZ);
+    }
+    sliderU.addEventListener('input', e => setVoltage(parseFloat(e.target.value)));
+
+    const sliderIso = document.getElementById('slider-iso');
+    const dispIso = document.getElementById('disp-iso');
+    function setIsoLevels(n) {
+      state.isoLevels = n;
+      sliderIso.value = n;
+      dispIso.textContent = `${n} 级`;
+      rebuildEquipotentials();
+    }
+    sliderIso.addEventListener('input', e => setIsoLevels(parseInt(e.target.value, 10)));
+
+    const sliderExplode = document.getElementById('slider-explode');
+    const dispExplode = document.getElementById('disp-explode');
+    function setExplode(pct) {
+      state.explode = pct / 100;
+      sliderExplode.value = pct;
+      dispExplode.textContent = `${Math.round(pct)} %`;
+    }
+    sliderExplode.addEventListener('input', e => setExplode(parseFloat(e.target.value)));
+
+    document.getElementById('chk-heat').addEventListener('change', e => {
+      state.showHeat = e.target.checked;
+      renderPlanarHeatmap();
+    });
+    document.getElementById('chk-iso').addEventListener('change', e => {
+      state.showIso = e.target.checked;
+      isoGroup.visible = state.showIso;
+    });
+    document.getElementById('chk-particles').addEventListener('change', e => {
+      state.showParticles = e.target.checked;
+      particleLayer.visible = state.showParticles;
+    });
+    document.getElementById('btn-clear-pins').addEventListener('click', () => {
+      while (markerGroup.children.length) markerGroup.remove(markerGroup.children[0]);
+      document.getElementById('val-pins').textContent = '0';
+    });
+
+    // ==================== 16s AUTO DEMO & FULL-UI 16:9 WEBM RECORDER ====================
+    const btnDemo = document.getElementById('btn-demo');
+    const btnDemoText = document.getElementById('btn-demo-text');
+    const btnRecord = document.getElementById('btn-record');
+    const btnRecordText = document.getElementById('btn-record-text');
+
+    function setSubtitle(text) {
+      state.subtitle = text;
+      subtitleEl.textContent = text;
+      subtitleEl.classList.toggle('visible', Boolean(text));
+    }
+
+    let demoPinDropped1 = false, demoPinDropped2 = false;
+    function startDemo(withRecord = false) {
+      state.demoRunning = true;
+      state.demoTime = 0;
+      demoPinDropped1 = false;
+      demoPinDropped2 = false;
+      setGeometry('coaxial');
+      setVoltage(10.0);
+      setExplode(0);
+      btnDemo.classList.add('active');
+      btnDemoText.textContent = '演示进行中…';
+      if (withRecord) startRecordingCanvas();
+    }
+
+    function stopDemo() {
+      state.demoRunning = false;
+      btnDemo.classList.remove('active');
+      btnDemoText.textContent = '自动演示';
+      setSubtitle('');
+      if (state.recording) stopRecordingCanvas();
+    }
+
+    function stepDemo(dt) {
+      state.demoTime += dt;
+      const t = state.demoTime;
+      // Camera remains STRICTLY STATIONARY throughout!
+      if (t < 4.0) {
+        setSubtitle('阶段 1/4 · 同轴圆柱电极：3D 激光探针扫描平面等势场并采样');
+        const ang = (t / 4.0) * Math.PI * 1.35;
+        const rad = 1.2 + Math.sin(t * 1.4) * 1.1;
+        updateProbeAt(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        if (t > 1.4 && !demoPinDropped1) { dropMarker(state.probeX, state.probeZ); demoPinDropped1 = true; }
+        if (t > 2.8 && !demoPinDropped2) { dropMarker(state.probeX, state.probeZ); demoPinDropped2 = true; }
+      } else if (t < 8.0) {
+        setSubtitle('阶段 2/4 · 实时调节供电电压 U（6 V → 18 V），色标刻度动态联动');
+        const f = (t - 4.0) / 4.0;
+        const u = 6.0 + 12.0 * (0.5 - 0.5 * Math.cos(f * Math.PI * 2));
+        setVoltage(Math.round(u * 2) / 2);
+        updateProbeAt(1.65, 0.55);
+      } else if (t < 12.0) {
+        setSubtitle('阶段 3/4 · 空间分层解构：分离导电面热力图、等势线层与电场粒子流层');
+        const f = (t - 8.0) / 4.0;
+        const pct = Math.sin(f * Math.PI) * 100;
+        setExplode(pct);
+      } else if (t < 16.0) {
+        setExplode(0);
+        if (t < 14.0) {
+          setSubtitle('阶段 4/4 · 切换双极电极（电偶极子）实时求解 2D 拉普拉斯场');
+          if (state.geom !== 'dipole') setGeometry('dipole');
+          updateProbeAt(Math.cos((t - 12) * 1.8) * 1.4, Math.sin((t - 12) * 1.8) * 1.1);
+        } else {
+          setSubtitle('阶段 4/4 · 切换平行板电极：中部匀强电场与边缘效应可视化');
+          if (state.geom !== 'parallel') setGeometry('parallel');
+          updateProbeAt(0.0, (t - 15.0) * 1.4);
+        }
+      } else {
+        stopDemo();
+      }
+    }
+
+    // Strict 16:9 (1280x720) HD Composite Recorder (3D + Colorbar + Probe HUD + Right Control Panel + Subtitles!)
+    const recCanvas = document.createElement('canvas');
+    recCanvas.width = 1280;
+    recCanvas.height = 720;
+    const recCtx = recCanvas.getContext('2d');
+    let mediaRecorder = null;
+    let recChunks = [];
+
+    function drawCompositeFrame() {
+      const W = 1280, H = 720;
+      recCtx.fillStyle = '#07090D';
+      recCtx.fillRect(0, 0, W, H);
+
+      // 1. Center-crop / cover WebGL frame cleanly into 16:9
+      const src = renderer.domElement;
+      const srcAspect = src.width / src.height;
+      const dstAspect = W / H;
+      let sx = 0, sy = 0, sw = src.width, sh = src.height;
+      if (srcAspect > dstAspect) {
+        sw = src.height * dstAspect;
+        sx = (src.width - sw) * 0.5;
+      } else {
+        sh = src.width / dstAspect;
+        sy = (src.height - sh) * 0.5;
+      }
+      recCtx.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+
+      // 2. Top-left title
+      recCtx.fillStyle = '#38BDF8';
+      recCtx.beginPath(); recCtx.arc(28, 30, 3.5, 0, Math.PI * 2); recCtx.fill();
+      recCtx.fillStyle = '#9AA5B4';
+      recCtx.font = '600 11px Consolas, monospace';
+      recCtx.fillText('EXP—01 / ELECTROMAGNETISM · LAPLACE 2D SOR', 40, 34);
+      recCtx.fillStyle = '#F3F5F8';
+      recCtx.font = '600 22px "Microsoft YaHei UI", sans-serif';
+      recCtx.fillText('用恒定电流模拟静电场', 24, 62);
+
+      // 3. Left Dynamic Colorbar
+      const cbX = 24, cbY = 210, cbW = 92, cbH = 278;
+      recCtx.fillStyle = 'rgba(12, 16, 23, 0.82)';
+      recCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      recCtx.lineWidth = 1;
+      recCtx.fillRect(cbX, cbY, cbW, cbH);
+      recCtx.strokeRect(cbX, cbY, cbW, cbH);
+
+      recCtx.fillStyle = '#9AA5B4';
+      recCtx.font = '600 10px Consolas, monospace';
+      recCtx.fillText('FIELD |E|', cbX + 12, cbY + 22);
+
+      const barX = cbX + 14, barY = cbY + 34, barW = 10, barH = 210;
+      const grad = recCtx.createLinearGradient(0, barY + barH, 0, barY);
+      grad.addColorStop(0, '#0D213D');
+      grad.addColorStop(0.28, '#155E75');
+      grad.addColorStop(0.55, '#38BDF8');
+      grad.addColorStop(0.80, '#E2C275');
+      grad.addColorStop(1, '#F59E0B');
+      recCtx.fillStyle = grad;
+      recCtx.fillRect(barX, barY, barW, barH);
+      recCtx.strokeStyle = 'rgba(255,255,255,0.2)';
+      recCtx.strokeRect(barX, barY, barW, barH);
+
+      // Ticks
+      recCtx.fillStyle = '#F59E0B';
+      recCtx.fillText(`高 ${state.eMaxDisplay}`, barX + 18, barY + 9);
+      recCtx.fillStyle = '#9AA5B4';
+      recCtx.fillText(`${Math.round(state.eMaxDisplay * 0.5)}`, barX + 18, barY + barH * 0.5 + 4);
+      recCtx.fillStyle = '#38BDF8';
+      recCtx.fillText('低 0', barX + 18, barY + barH);
+      recCtx.fillStyle = '#5E6877';
+      recCtx.fillText('V/m', cbX + 14, cbY + cbH - 12);
+
+      // Cursor on colorbar
+      const ratio = Math.max(0, Math.min(1, state.probeE / state.eMaxDisplay));
+      const cy = barY + (1 - ratio) * barH;
+      recCtx.fillStyle = '#FFFFFF';
+      recCtx.fillRect(barX - 4, cy - 1, barW + 8, 2.5);
+
+      // 4. Bottom-left Probe Telemetry HUD
+      const pX = 24, pY = 640, pW = 356, pH = 56;
+      recCtx.fillStyle = 'rgba(12, 16, 23, 0.84)';
+      recCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      recCtx.fillRect(pX, pY, pW, pH);
+      recCtx.strokeRect(pX, pY, pW, pH);
+
+      recCtx.fillStyle = '#5E6877';
+      recCtx.font = '600 9.5px Consolas, monospace';
+      recCtx.fillText('LASER PROBE', pX + 14, pY + 20);
+      recCtx.fillText('POTENTIAL V', pX + 145, pY + 20);
+      recCtx.fillText('FIELD |E|', pX + 252, pY + 20);
+
+      recCtx.font = '600 13.5px Consolas, monospace';
+      recCtx.fillStyle = '#F3F5F8';
+      recCtx.fillText(valPos.textContent, pX + 14, pY + 42);
+      recCtx.fillStyle = '#38BDF8';
+      recCtx.fillText(`${state.probeV.toFixed(2)} V`, pX + 145, pY + 42);
+      recCtx.fillStyle = '#E2C275';
+      recCtx.fillText(`${state.probeE.toFixed(1)} V/m`, pX + 252, pY + 42);
+
+      // 5. Right Control Panel Live Snapshot (So PPT recording shows FULL UI!)
+      const rX = W - 268, rY = 58, rW = 244, rH = 266;
+      recCtx.fillStyle = 'rgba(12, 16, 23, 0.84)';
+      recCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      recCtx.fillRect(rX, rY, rW, rH);
+      recCtx.strokeRect(rX, rY, rW, rH);
+
+      recCtx.fillStyle = '#9AA5B4';
+      recCtx.font = '600 10.5px Consolas, monospace';
+      recCtx.fillText('INSTRUMENT CONTROL', rX + 14, rY + 24);
+      recCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+      recCtx.beginPath(); recCtx.moveTo(rX, rY + 36); recCtx.lineTo(rX + rW, rY + 36); recCtx.stroke();
+
+      // Active Geometry pills
+      const modes = [['coaxial', '同轴圆柱'], ['dipole', '双极电极'], ['parallel', '平行板']];
+      modes.forEach(([k, label], idx) => {
+        const bx = rX + 14 + idx * 73, by = rY + 52, bw = 68, bh = 24;
+        const active = state.geom === k;
+        recCtx.fillStyle = active ? 'rgba(56,189,248,0.2)' : 'rgba(255,255,255,0.03)';
+        recCtx.strokeStyle = active ? '#38BDF8' : 'rgba(255,255,255,0.12)';
+        recCtx.fillRect(bx, by, bw, bh);
+        recCtx.strokeRect(bx, by, bw, bh);
+        recCtx.fillStyle = active ? '#FFFFFF' : '#9AA5B4';
+        recCtx.font = '500 11px "Microsoft YaHei UI", sans-serif';
+        recCtx.fillText(label, bx + 11, by + 16);
+      });
+
+      // Live Sliders drawn on panel
+      const drawSliderHUD = (label, valStr, frac, yTop, color) => {
+        recCtx.fillStyle = '#9AA5B4';
+        recCtx.font = '500 11.5px "Microsoft YaHei UI", sans-serif';
+        recCtx.fillText(label, rX + 14, yTop);
+        recCtx.fillStyle = color;
+        recCtx.font = '600 11.5px Consolas, monospace';
+        recCtx.textAlign = 'right';
+        recCtx.fillText(valStr, rX + rW - 14, yTop);
+        recCtx.textAlign = 'left';
+        recCtx.fillStyle = 'rgba(255,255,255,0.14)';
+        recCtx.fillRect(rX + 14, yTop + 10, rW - 28, 3);
+        recCtx.fillStyle = color;
+        recCtx.fillRect(rX + 14, yTop + 10, (rW - 28) * frac, 3);
+        recCtx.fillStyle = '#FFFFFF';
+        recCtx.fillRect(rX + 14 + (rW - 28) * frac - 4, yTop + 6, 8, 11);
+      };
+      drawSliderHUD('供电电压 U', `${state.voltage.toFixed(1)} V`, (state.voltage - 2) / 18, rY + 108, '#38BDF8');
+      drawSliderHUD('等势线密度', `${state.isoLevels} 级`, (state.isoLevels - 4) / 14, rY + 158, '#E2C275');
+      drawSliderHUD('空间分层解构', `${Math.round(state.explode * 100)} %`, state.explode, rY + 208, '#F59E0B');
+
+      // 6. Subtitle Bar
+      if (state.subtitle) {
+        recCtx.font = '500 14px "Microsoft YaHei UI", sans-serif';
+        const tw = recCtx.measureText(state.subtitle).width;
+        const bw = tw + 40, bx = (W - bw) * 0.5, by = 648;
+        recCtx.fillStyle = 'rgba(7, 9, 13, 0.86)';
+        recCtx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        recCtx.fillRect(bx, by, bw, 36);
+        recCtx.strokeRect(bx, by, bw, 36);
+        recCtx.fillStyle = '#F3F5F8';
+        recCtx.fillText(state.subtitle, bx + 20, by + 23);
+      }
+    }
+
+    function startRecordingCanvas() {
+      const stream = recCanvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9' : 'video/webm';
+      mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      recChunks = [];
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'EXP01_静电场_16x9完整UI演示.webm';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      };
+      mediaRecorder.start();
+      state.recording = true;
+      btnRecord.classList.add('recording');
+      btnRecordText.textContent = '录制中 (16s)…';
+    }
+
+    function stopRecordingCanvas() {
+      state.recording = false;
+      btnRecord.classList.remove('recording');
+      btnRecordText.textContent = '录制演示视频';
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+    }
+
+    btnDemo.addEventListener('click', () => {
+      if (state.demoRunning) stopDemo(); else startDemo(false);
+    });
+    btnRecord.addEventListener('click', () => {
+      if (state.recording) stopDemo(); else startDemo(true);
+    });
+
+    // ==================== MAIN ANIMATION LOOP ====================
+    rebuildAllPhysics();
+    let prevTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+
+      if (state.demoRunning) stepDemo(dt);
+
+      // Smooth spatial layer explosion offsets
+      const targetIsoY = PAPER_Y + 0.015 + state.explode * 1.15;
+      const targetPartY = PAPER_Y + 0.045 + state.explode * 2.25;
+      isoGroup.position.y += (targetIsoY - isoGroup.position.y) * 0.14;
+      particleLayer.position.y += (targetPartY - particleLayer.position.y) * 0.14;
+
+      // Gentle ambient dust drift
+      dustPoints.rotation.y += dt * 0.012;
+
+      updateParticles(dt);
+      controls.update();
+      renderer.render(scene, camera);
+
+      if (state.recording) drawCompositeFrame();
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
